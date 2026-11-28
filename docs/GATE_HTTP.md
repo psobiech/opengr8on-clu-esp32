@@ -12,9 +12,9 @@ Zachowanie obiektów według
 
 Gotowy obraz: preset `gate-http` (dowolna płytka ESP32-S3, 16 MB flash / 8 MB PSRAM, WiFi; płytka
 `Custom` w menuconfig, bez RTC: czas z SNTP), w wydaniach
-`opengr8on-gate-http-esp32s3-<wersja>.bin` / `…-ota.bin`.
+`opengr8on-custom-esp32s3-gate-N16R8-<wersja>.bin` / `…-ota.bin`.
 Dla ESP32-S3 N8R8 (8 MB flash / 8 MB octal PSRAM): preset `gate-http-N8R8`, obrazy
-`opengr8on-gate-http-esp32s3-<wersja>-N8R8.bin` / `…-<wersja>-ota-N8R8.bin`.
+`opengr8on-custom-esp32s3-gate-N8R8-<wersja>.bin` / `…-<wersja>-ota.bin`.
 Wariant N8R8 ma dwa sloty OTA po 3 MB i FAT 1920 KB. Zmiana układu partycji wymaga pełnej
 instalacji przez USB z kasowaniem danych, nie aktualizacji OTA.
 
@@ -201,9 +201,9 @@ Object behavior follows the
 
 Prebuilt image: `gate-http` preset (any ESP32-S3 board, 16 MB flash / 8 MB PSRAM, WiFi; board
 `Custom` in menuconfig, no RTC: time from SNTP), in releases as
-`opengr8on-gate-http-esp32s3-<version>.bin` / `…-ota.bin`.
+`opengr8on-custom-esp32s3-gate-N16R8-<version>.bin` / `…-ota.bin`.
 For ESP32-S3 N8R8 (8 MB flash / 8 MB octal PSRAM): `gate-http-N8R8` preset, images
-`opengr8on-gate-http-esp32s3-<version>-N8R8.bin` / `…-<version>-ota-N8R8.bin`.
+`opengr8on-custom-esp32s3-gate-N8R8-<version>.bin` / `…-<version>-ota.bin`.
 The N8R8 variant has two 3 MB OTA slots and 1920 KB FAT. Changing the partition layout requires a
 full USB flash with erase, not an OTA update.
 

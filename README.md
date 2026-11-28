@@ -41,28 +41,40 @@ Aby rozpocząć wystarczy płyka z ESP32S3 (np. https://kamami.pl/xiao/1184486-x
 ### Gotowe obrazy
 
 Bez instalowania ESP-IDF. Każde wydanie na stronie
-[Releases](https://github.com/psobiech/opengr8on-clu-esp32/releases) ma dla każdej płytki CLU pełny
-obraz `opengr8on-clu-<płytka>-<wersja>.bin` (instalacja / aktualizacja przez USB) i sam obraz
-aplikacji `opengr8on-clu-<płytka>-<wersja>-ota.bin` ([aktualizacja przez sieć](#aktualizacja-przez-sieć-ota)):
+[Releases](https://github.com/psobiech/opengr8on-clu-esp32/releases) ma dla każdego obrazu pełny
+obraz `opengr8on-<urządzenie>-<typ>[-<magistrala>]-<pamięć>-<wersja>.bin` (instalacja / aktualizacja
+przez USB) i sam obraz aplikacji `…-<wersja>-ota.bin` ([aktualizacja przez sieć](#aktualizacja-przez-sieć-ota)).
+Części nazwy:
+
+- `<urządzenie>`: płytka, jak w `docs/devices/<urządzenie>.md` (`waveshare-esp32-s3-rs485-can`,
+  `kincony-f8`, `kincony-kc868-a8v3`, `grenton-gate`); `custom-esp32s3` = dowolna płytka ESP32-S3,
+- `<typ>`: `clu` (CLU_ZWAVE_2) albo `gate` ([GATE HTTP](docs/GATE_HTTP.md)),
+- `<magistrala>`: co działa na RS485, `tfbus` (moduły Grenton) albo `mysensors`
+  ([MySensors](docs/MYSENSORS.md)); brak przy `gate`,
+- `<pamięć>`: `N<flash MB>R<PSRAM MB>`, np. `N16R8` = 16 MB flash, 8 MB PSRAM; musi pasować do płytki.
+
+Nazwy pochodzą z `vendor.opengr8on` presetów w `CMakePresets.json`.
+
+| Płytka | Pełny obraz z wydania (USB) | Układ | Sieć |  Przetestowane | 
 
 | Płytka | Pełny obraz z wydania (USB) | Układ | Sieć |  Przetestowane | 
 |---|---|---|---|---|
-| [Waveshare ESP32-S3-RS485-CAN](docs/devices/waveshare-esp32-s3-rs485-can.md) ([sklep Kamami](https://kamami.pl/moduly-wifi/1201081-industrial-esp32-s3-control-board-with-rs485-and-can-communication-interfaces-supports-wi-fi-blue-5902186330269.html)) | `opengr8on-clu-waveshare-<wersja>.bin` | `esp32s3` | WiFi | TAK|
-| [KinCony F8](docs/devices/kincony-f8.md) ([strona produktu](https://www.kincony.com/kincony-f8-esp32-s3-16a-removable-relay-board.html)) | `opengr8on-clu-f8-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
-| [KinCony KC868-A8v3](docs/devices/kincony-kc868-a8v3.md) ([strona produktu](https://www.kincony.com/esp32-s3-8-channel-relay-module.html)) | `opengr8on-clu-a8v3-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
-| [ESP32-S3 N8R8](docs/devices/other-esp32-s3.md) ([sklep Kamami](https://kamami.pl/esp32/1184834-esp32-s3-microcontroller-2-4ghz-wi-fi-development-board-240mhz-dual-core-processor-esp32-s3-wroom-5906623423545.html)) — GATE HTTP, 8 MB flash / 8 MB PSRAM | `opengr8on-gate-http-esp32s3-<wersja>-N8R8.bin` | `esp32s3` | WiFi | W trakcie|
+| [Waveshare ESP32-S3-RS485-CAN](docs/devices/waveshare-esp32-s3-rs485-can.md) ([sklep Kamami](https://kamami.pl/moduly-wifi/1201081-industrial-esp32-s3-control-board-with-rs485-and-can-communication-interfaces-supports-wi-fi-blue-5902186330269.html)) | `opengr8on-waveshare-esp32-s3-rs485-can-clu-tfbus-N16R8-<wersja>.bin` | `esp32s3` | WiFi | TAK|
+| [KinCony F8](docs/devices/kincony-f8.md) ([strona produktu](https://www.kincony.com/kincony-f8-esp32-s3-16a-removable-relay-board.html)) | `opengr8on-kincony-f8-clu-tfbus-N16R8-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
+| [KinCony KC868-A8v3](docs/devices/kincony-kc868-a8v3.md) ([strona produktu](https://www.kincony.com/esp32-s3-8-channel-relay-module.html)) | `opengr8on-kincony-kc868-a8v3-clu-tfbus-N16R8-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
+| [ESP32-S3 N8R8](docs/devices/other-esp32-s3.md) ([sklep Kamami](https://kamami.pl/esp32/1184834-esp32-s3-microcontroller-2-4ghz-wi-fi-development-board-240mhz-dual-core-processor-esp32-s3-wroom-5906623423545.html)) — GATE HTTP, 8 MB flash / 8 MB PSRAM | `opengr8on-custom-esp32s3-gate-N8R8-<wersja>.bin` | `esp32s3` | WiFi | W trakcie|
 
-Wariant CLU z bramką [MySensors](docs/MYSENSORS.md) zamiast TF-Bus: obrazy CLU z końcówką `-mysensors`
-(`…-<wersja>-mysensors.bin`, `…-<wersja>-ota-mysensors.bin`).
+Wariant CLU z bramką [MySensors](docs/MYSENSORS.md) zamiast TF-Bus: `-clu-mysensors-` zamiast
+`-clu-tfbus-`, np. `opengr8on-kincony-f8-clu-mysensors-N16R8-<wersja>.bin`.
 
-[GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 (16 MB flash, 8 MB PSRAM, WiFi, bez TF-Bus):
-`opengr8on-gate-http-esp32s3-<wersja>.bin` i `opengr8on-gate-http-esp32s3-<wersja>-ota.bin`.
-Wariant 8 MB flash / 8 MB octal PSRAM ma końcówkę `-N8R8`: `…-<wersja>-N8R8.bin`,
-`…-<wersja>-ota-N8R8.bin` i `…-<wersja>-N8R8.zip`.
+[GATE HTTP](docs/GATE_HTTP.md) na dowolnej płytce ESP32-S3 (WiFi, bez TF-Bus):
+`opengr8on-custom-esp32s3-gate-N16R8-<wersja>.bin` (16 MB flash, 8 MB PSRAM) albo
+`opengr8on-custom-esp32s3-gate-N8R8-<wersja>.bin` (8 MB flash, 8 MB octal PSRAM), każdy z `-ota.bin`
+i `.zip`.
 Przejście między układami partycji 16 MB i 8 MB wymaga pełnej instalacji przez USB
 (kasuje dane); OTA nie zmienia tablicy partycji.
 
-Dla [Grenton GATE](docs/devices/grenton-gate.md) wydanie ma tylko `opengr8on-clu-gate-<wersja>.zip`
+Dla [Grenton GATE](docs/devices/grenton-gate.md) wydanie ma tylko `opengr8on-grenton-gate-clu-N4R8-<wersja>.zip`
 (zob. [Wgrywanie z linii poleceń](#wgrywanie-z-linii-poleceń)), bez osobnych `.bin`.
 
 Obrazy można wgrać
@@ -78,8 +90,9 @@ pasuje do podłączonego układu, a po wgraniu pokazuje log UART.
 ### Aktualizacja przez sieć (OTA)
 
 Z hasłem OTA (`--ota-pass` w `mknvs.py`, pole we flasherze w przeglądarce albo `CLU_OTA_PASSWORD`)
-CLU przyjmuje nowy firmware przez HTTP — obraz aplikacji `opengr8on-clu-<płytka>-<wersja>-ota.bin`
-z wydania (w paczce / artefakcie `opengr8on-clu-<płytka>-ota.bin`, to samo co
+CLU przyjmuje nowy firmware przez HTTP — obraz aplikacji `opengr8on-<obraz>-<wersja>-ota.bin`
+z wydania (`<obraz>` = `<urządzenie>-<typ>[-<magistrala>]-<pamięć>`, zob. [Gotowe obrazy](#gotowe-obrazy);
+w paczce / artefakcie `opengr8on-<obraz>-ota.bin`, to samo co
 `opengr8on_clu_esp32.bin` z budowania; a nie pełny obraz). Bez hasła serwer nie startuje.
 
 **Z przeglądarki:** otwórz `http://IP_CLU:8080/`, wybierz plik, wpisz hasło, **Update**. Strona
@@ -89,7 +102,7 @@ wersję. Działa w każdej przeglądarce (strona i `/ota` to ten sam adres).
 **Z linii poleceń:**
 
 ```bash
-curl -u ota:HASLO --data-binary @opengr8on-clu-waveshare-v0.0.3-ota.bin http://IP_CLU:8080/ota
+curl -u ota:HASLO --data-binary @opengr8on-waveshare-esp32-s3-rs485-can-clu-tfbus-N16R8-v0.0.3-ota.bin http://IP_CLU:8080/ota
 ```
 
 Nazwa użytkownika jest dowolna. Obraz trafia do drugiego slotu OTA, jest weryfikowany (układ,
@@ -108,20 +121,22 @@ adresem HTTP w sieci lokalnej tylko w przeglądarce z dostępem do sieci lokalne
 użytkownika). Gdy połączenie zostanie zablokowane (Firefox, Safari, odmowa), flasher daje link do
 strony samej CLU i zapisuje obraz aplikacji do wybrania tam.
 
-Uwaga: obraz `waveshare`, `f8`, `a8v3` i `gate-http-esp32s3` to ten sam układ (`esp32s3`) — CLU
+Uwaga: obrazy `waveshare-esp32-s3-rs485-can`, `kincony-f8`, `kincony-kc868-a8v3` i `custom-esp32s3` to ten sam układ (`esp32s3`) — CLU
 nie odróżni płytki, wgraj obraz właściwy dla swojej.
 
 ### Wgrywanie z linii poleceń
 
-Do linii poleceń służy `opengr8on-clu-<płytka>-<wersja>.zip` z wydania: katalog `tfbus/` i
-`mysensors/` (wariant [MySensors](docs/MYSENSORS.md)), każdy z zawartością artefaktu z GitHub Actions
-(`opengr8on-clu-<płytka>` / `opengr8on-clu-<płytka>-mysensors`); `opengr8on-gate-http-esp32s3-<wersja>.zip`
-ma jeden katalog `firmware/` (artefakt `opengr8on-clu-gate-http`), a zip Grenton GATE tylko `tfbus/`
-(bez gotowego wariantu MySensors):
+Do linii poleceń służy zip z wydania. Płytki CLU: `opengr8on-<urządzenie>-clu-<pamięć>-<wersja>.zip`
+z katalogami `tfbus/` i `mysensors/` (wariant [MySensors](docs/MYSENSORS.md)), każdy z zawartością
+artefaktu z GitHub Actions (`opengr8on-<urządzenie>-clu-tfbus-<pamięć>` /
+`opengr8on-<urządzenie>-clu-mysensors-<pamięć>`); zip Grenton GATE ma tylko `tfbus/` (bez gotowego
+wariantu MySensors). GATE HTTP: `opengr8on-custom-esp32s3-gate-<pamięć>-<wersja>.zip` z jednym
+katalogiem `firmware/` (artefakt `opengr8on-custom-esp32s3-gate-<pamięć>`). W każdym katalogu
+(`<obraz>` jak w nazwie artefaktu, bez `opengr8on-`):
 
-- `opengr8on-clu-<płytka>[-mysensors]-full.bin`: pełny obraz od adresu `0x0` (ten sam co `.bin`
+- `opengr8on-<obraz>-full.bin`: pełny obraz od adresu `0x0` (ten sam co `.bin`
   wydania),
-- `opengr8on-clu-<płytka>[-mysensors]-ota.bin`: sam obraz aplikacji do aktualizacji przez sieć
+- `opengr8on-<obraz>-ota.bin`: sam obraz aplikacji do aktualizacji przez sieć
   (ten sam co `-ota.bin` wydania),
 - osobne obrazy i `flash_args`: aktualizacja bez kasowania ustawień — pełny obraz nadpisuje też
   partycje `nvs` (`0x9000`) i `cfg` (`0x12000`) leżące przed aplikacją,
@@ -142,9 +157,9 @@ Windows. Jeśli esptool nie może się połączyć, wejdź w tryb programowania 
 **1. Pierwsza instalacja** (kasuje cały flash, także ustawienia i dysk `a:\`):
 
 ```bash
-unzip opengr8on-clu-waveshare-v0.0.2-alpha.zip -d clu && cd clu/tfbus   # albo clu/mysensors
+unzip opengr8on-waveshare-esp32-s3-rs485-can-clu-N16R8-v0.0.2-alpha.zip -d clu && cd clu/tfbus   # albo clu/mysensors
 esptool --chip esp32s3 --port /dev/ttyUSB0 erase-flash
-esptool --chip esp32s3 --port /dev/ttyUSB0 write-flash 0x0 opengr8on-clu-waveshare-full.bin
+esptool --chip esp32s3 --port /dev/ttyUSB0 write-flash 0x0 opengr8on-waveshare-esp32-s3-rs485-can-clu-tfbus-N16R8-full.bin
 ```
 
 **2. Ustawienia** (opcjonalnie): numer seryjny i PIN emulowanej CLU, WiFi, MQTT, w osobnej
@@ -164,7 +179,7 @@ esptool --chip esp32s3 --port /dev/ttyUSB0 write-flash 0x12000 cfg.bin
 |---|---|---|
 | `--serial` | `cfg/sn` (u32) | numer seryjny CLU, dziesiętnie (jak `CLU_SERIAL`) |
 | `--pin` | `cfg/pin` | PIN / klucz prywatny, 8 znaków (jak `CLU_PRIVATE_KEY`) |
-| `--wifi-ssid`, `--wifi-pass` | `cfg/wifi_ssid`, `cfg/wifi_pass` | sieć WiFi; tylko obrazy z WiFi (`waveshare`, `gate-http-esp32s3`; płytki z Ethernetem są budowane bez WiFi) |
+| `--wifi-ssid`, `--wifi-pass` | `cfg/wifi_ssid`, `cfg/wifi_pass` | sieć WiFi; tylko obrazy z WiFi (`waveshare-esp32-s3-rs485-can`, `custom-esp32s3`; płytki z Ethernetem są budowane bez WiFi) |
 | `--mqtt-uri` | `cfg/mqtt_uri` | broker, np. `mqtt://192.168.1.10:1883`, `mqtts://host:8883`; puste = wartość z menuconfig |
 | `--mqtt-user`, `--mqtt-pass` | `cfg/mqtt_user`, `cfg/mqtt_pass` | dane logowania do brokera |
 | `--ota-pass` | `cfg/ota_pass` | hasło aktualizacji przez sieć, 8..64 bajty (zob. [Aktualizacja przez sieć](#aktualizacja-przez-sieć-ota)); pominięte = OTA wyłączone |
@@ -186,15 +201,15 @@ esptool --chip esp32s3 --port /dev/ttyUSB0 write-flash @flash_args
 Bez Pythona: [flasher w przeglądarce](https://psobiech.github.io/opengr8on-clu-esp32/) (wyżej).
 
 Grenton GATE: `--chip esp32`, w pozostałych przykładach bez zmian (tylko `tfbus/`). Wariant MySensors: katalog
-`mysensors/`, pełny obraz `opengr8on-clu-<płytka>-mysensors-full.bin`.
+`mysensors/`, pełny obraz `opengr8on-<urządzenie>-clu-mysensors-<pamięć>-full.bin`.
 
 ### Obrazy z GitHub Actions
 
 Workflow **Firmware** uruchamia równolegle kompilacje płytek i testy hosta, a testy emulatora używają
 już zbudowanego obrazu `gate-http`. Przy pushu lub pull requeście na `develop` (oraz przy ręcznym
 uruchomieniu) artefakty znajdziesz w **Actions** → przebieg *Firmware* → **Artifacts**; jest osobny
-artefakt na płytkę i wariant (zawartość jak katalog `tfbus/` / `mysensors/` w `.zip` wydania, zob.
-wyżej). Do flashera wybierz z niego `…-full.bin` (USB) albo `…-ota.bin` (przez sieć); tagi `v*`
+artefakt na obraz, `opengr8on-<obraz>` (zawartość jak katalog `tfbus/` / `mysensors/` / `firmware/`
+w `.zip` wydania, zob. wyżej). Do flashera wybierz z niego `…-full.bin` (USB) albo `…-ota.bin` (przez sieć); tagi `v*`
 publikują wydanie.
 
 ### Wymagania do budowania

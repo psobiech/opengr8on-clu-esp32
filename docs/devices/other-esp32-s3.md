@@ -6,7 +6,7 @@ Ethernetu i IO są edytowalne. Pozostałe płytki: [Obsługiwane urządzenia](..
 
 Przykładowa płytka: [ESP32-S3 N8R8 z Kamami](https://kamami.pl/esp32/1184834-esp32-s3-microcontroller-2-4ghz-wi-fi-development-board-240mhz-dual-core-processor-esp32-s3-wroom-5906623423545.html).
 Wariant N8R8 ma 8 MB flash: dla GATE HTTP użyj presetu `gate-http-N8R8` i obrazów wydania
-z końcówką `-N8R8` (bez RS485). Pozostałe profile ESP32-S3 nadal wymagają 16 MB flash.
+`opengr8on-custom-esp32s3-gate-N8R8-…` (bez RS485). Pozostałe profile ESP32-S3 nadal wymagają 16 MB flash.
 
 ```
  ESP32-S3                3.3 V RS485 transceiver            TFBUS cable
@@ -38,7 +38,7 @@ Ethernet, and IO pins become editable. Other boards: [Supported devices](../DEVI
 
 Example board: [ESP32-S3 N8R8 from Kamami](https://kamami.pl/esp32/1184834-esp32-s3-microcontroller-2-4ghz-wi-fi-development-board-240mhz-dual-core-processor-esp32-s3-wroom-5906623423545.html).
 The N8R8 variant has 8 MB flash: for GATE HTTP use the `gate-http-N8R8` preset and release images
-ending in `-N8R8` (no RS485). Other ESP32-S3 profiles still require 16 MB flash.
+`opengr8on-custom-esp32s3-gate-N8R8-…` (no RS485). Other ESP32-S3 profiles still require 16 MB flash.
 
 ```
  ESP32-S3                3.3 V RS485 transceiver            TFBUS cable

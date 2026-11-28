@@ -66,16 +66,22 @@ jobs:
           if-no-files-found: ignore
 
       - name: Package
+        id: package
         run: |
           set -euo pipefail
           bdir=$(jq -r --arg p "${{ inputs.preset }}" \
             '.configurePresets[] | select(.name == $p) | .binaryDir' CMakePresets.json)
-          out=dist/opengr8on-clu-${{ inputs.preset }}
+          # image name {device}-{clu|gate}[-{tfbus|mysensors}]-{NxRy} from the preset's vendor.opengr8on
+          image=$(jq -r --arg p "${{ inputs.preset }}" \
+            '.configurePresets[] | select(.name == $p) | .vendor.opengr8on
+             | [.device, .type, .bus, .memory] | map(select(. != null)) | join("-")' CMakePresets.json)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          out=dist/opengr8on-$image
           mkdir -p "$out/bootloader" "$out/partition_table"
           # full image from 0x0: bootloader, partition table, OTA data, app (NVS area erased)
-          cp "$bdir/merged-binary.bin" "$out/opengr8on-clu-${{ inputs.preset }}-full.bin"
+          cp "$bdir/merged-binary.bin" "$out/opengr8on-$image-full.bin"
           # application image only: network update (POST /ota, web flasher "over the network")
-          cp "$bdir/opengr8on_clu_esp32.bin" "$out/opengr8on-clu-${{ inputs.preset }}-ota.bin"
+          cp "$bdir/opengr8on_clu_esp32.bin" "$out/opengr8on-$image-ota.bin"
           # update without touching NVS: esptool write-flash @flash_args (paths as in flash_args)
           cp "$bdir/bootloader/bootloader.bin" "$out/bootloader/"
           cp "$bdir/partition_table/partition-table.bin" "$out/partition_table/"
@@ -90,6 +96,6 @@ jobs:
       - name: Upload firmware
         uses: actions/upload-artifact@v7
         with:
-          name: opengr8on-clu-${{ inputs.preset }}
-          path: dist/opengr8on-clu-${{ inputs.preset }}
+          name: opengr8on-${{ steps.package.outputs.image }}
+          path: dist/opengr8on-${{ steps.package.outputs.image }}
           if-no-files-found: error

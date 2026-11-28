@@ -9,6 +9,14 @@
                 "IDF_TARGET": "esp32s3",
                 "SDKCONFIG": "${sourceDir}/build/waveshare/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "waveshare-esp32-s3-rs485-can",
+                    "type": "clu",
+                    "bus": "tfbus",
+                    "memory": "N16R8"
+                }
             }
         },
         {
@@ -19,6 +27,15 @@
                 "IDF_TARGET": "esp32",
                 "SDKCONFIG": "${sourceDir}/build/gate/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "grenton-gate",
+                    "type": "clu",
+                    "bus": "tfbus",
+                    "memory": "N4R8",
+                    "bin": false
+                }
             }
         },
         {
@@ -29,6 +46,14 @@
                 "IDF_TARGET": "esp32s3",
                 "SDKCONFIG": "${sourceDir}/build/f8/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.f8"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "kincony-f8",
+                    "type": "clu",
+                    "bus": "tfbus",
+                    "memory": "N16R8"
+                }
             }
         },
         {
@@ -39,6 +64,14 @@
                 "IDF_TARGET": "esp32s3",
                 "SDKCONFIG": "${sourceDir}/build/a8v3/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.a8v3"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "kincony-kc868-a8v3",
+                    "type": "clu",
+                    "bus": "tfbus",
+                    "memory": "N16R8"
+                }
             }
         },
         {
@@ -49,6 +82,13 @@
                 "IDF_TARGET": "esp32s3",
                 "SDKCONFIG": "${sourceDir}/build/gate-http/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.gate-http"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "custom-esp32s3",
+                    "type": "gate",
+                    "memory": "N16R8"
+                }
             }
         },
         {
@@ -59,6 +99,13 @@
                 "IDF_TARGET": "esp32s3",
                 "SDKCONFIG": "${sourceDir}/build/gate-http-N8R8/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.gate-http;${sourceDir}/configs/sdkconfig.defaults.N8R8"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "custom-esp32s3",
+                    "type": "gate",
+                    "memory": "N8R8"
+                }
             }
         },
         {
@@ -69,6 +116,14 @@
                 "IDF_TARGET": "esp32s3",
                 "SDKCONFIG": "${sourceDir}/build/gate-http-low-memory/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.gate-http;${sourceDir}/configs/sdkconfig.defaults.gate-http-low-memory"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "custom-esp32s3",
+                    "type": "gate",
+                    "memory": "N4R2",
+                    "release": false
+                }
             }
         },
         {
@@ -79,6 +134,14 @@
                 "IDF_TARGET": "esp32s3",
                 "SDKCONFIG": "${sourceDir}/build/waveshare-mysensors/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.mysensors"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "waveshare-esp32-s3-rs485-can",
+                    "type": "clu",
+                    "bus": "mysensors",
+                    "memory": "N16R8"
+                }
             }
         },
         {
@@ -89,6 +152,14 @@
                 "IDF_TARGET": "esp32s3",
                 "SDKCONFIG": "${sourceDir}/build/f8-mysensors/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.f8;${sourceDir}/configs/sdkconfig.defaults.mysensors"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "kincony-f8",
+                    "type": "clu",
+                    "bus": "mysensors",
+                    "memory": "N16R8"
+                }
             }
         },
         {
@@ -99,6 +170,14 @@
                 "IDF_TARGET": "esp32s3",
                 "SDKCONFIG": "${sourceDir}/build/a8v3-mysensors/sdkconfig",
                 "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.a8v3;${sourceDir}/configs/sdkconfig.defaults.mysensors"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "kincony-kc868-a8v3",
+                    "type": "clu",
+                    "bus": "mysensors",
+                    "memory": "N16R8"
+                }
             }
         }
     ]

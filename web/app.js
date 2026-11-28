@@ -4,17 +4,11 @@ import { buildCfgImage, validate, CFG_OFFSET, CFG_SIZE, KEYS } from "./nvs.js";
 import { LANGS, apply, getLang, setLang, t } from "./i18n.js";
 import { CONSOLE_BAUD, Monitor } from "./monitor.js";
 import { appImage, appImageLength, basicAuth, cluBase } from "./ota.js";
+import { DEVICES, otaImageName, parseImageName } from "./image_name.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 460800;
 const CHIPS = { 0: "ESP32", 9: "ESP32-S3" }; // esp_image_header_t chip_id
-const BOARDS = {
-  waveshare: "Waveshare ESP32-S3-RS485-CAN",
-  gate: "Grenton GATE",
-  f8: "KinCony F8",
-  a8v3: "KinCony KC868-A8v3",
-  "gate-http-esp32s3": "GATE HTTP (ESP32-S3)",
-};
 const STORE = "opengr8on-flasher"; // non-secret form fields, per browser
 
 let image = null; // {bytes, chip, parts, name, appOnly}
@@ -100,11 +94,10 @@ $("fw").addEventListener("change", async (event) => {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const { chip, parts, appOnly } = parseImage(bytes);
-      const board = /opengr8on-gate-http-esp32s3/.test(file.name) ? "gate-http-esp32s3"
-        : (file.name.match(/opengr8on-clu-([a-z0-9]+)/) || [])[1];
+      const imageName = parseImageName(file.name);
       const cfg = parts.some((partition) => partition.label === "cfg");
       image = { bytes, chip, parts, name: file.name, appOnly: !!appOnly };
-      fwInfo = { ok: true, render: () => `${BOARDS[board] || t("unknown_board")} · ${chip} · ` +
+      fwInfo = { ok: true, render: () => `${describeImage(imageName)} · ${chip} · ` +
         `${(bytes.length / 1048576).toFixed(2)} MB` +
         (appOnly ? ` · ${t("app_only")}` : cfg ? "" : ` · ${t("fw_no_cfg")}`) };
     } catch (error) {
@@ -313,12 +306,24 @@ const otaHost = $("ota-host");
 const progress = $("progress");
 let otaBlob = null; // object URL of the application image offered by the fallback
 
+/**
+ * Board and variant of a firmware file, from its name (web/image_name.js).
+ * @param {ReturnType<typeof parseImageName>} imageName parsed file name, null if not in the format
+ * @returns {string} e.g. "KinCony F8 · CLU MySensors · N16R8"
+ */
+function describeImage(imageName) {
+  if (!imageName) return t("unknown_board");
+  const variant = imageName.type === "gate" ? "GATE HTTP"
+    : `CLU ${imageName.bus === "mysensors" ? "MySensors" : "TF-Bus"}`;
+  return `${DEVICES[imageName.device] || imageName.device} · ${variant} · ${imageName.memory}`;
+}
+
 function otaFallback(base, app) {
   if (otaBlob) URL.revokeObjectURL(otaBlob);
   otaBlob = URL.createObjectURL(new Blob([app], { type: "application/octet-stream" }));
   $("ota-open").href = `${base}/`;
   $("ota-save").href = otaBlob;
-  $("ota-save").download = image.appOnly ? image.name : image.name.replace(/(-mysensors)?(\.bin)?$/i, "-ota$1.bin");
+  $("ota-save").download = image.appOnly ? image.name : otaImageName(image.name);
   $("ota-fallback").hidden = false;
 }
 

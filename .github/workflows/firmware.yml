@@ -26,7 +26,7 @@ jobs:
           - { preset: gate,      target: esp32 }   # Grenton GATE (Ethernet LAN8720A)
           - { preset: f8,        target: esp32s3 } # KinCony F8 (Ethernet W5500)
           - { preset: a8v3,      target: esp32s3 } # KinCony KC868-A8v3 (Ethernet W5500)
-          # MySensors gateway variants (configs/sdkconfig.defaults.mysensors): release images end in -mysensors.bin
+          # MySensors gateway variants (configs/sdkconfig.defaults.mysensors): -clu-mysensors- in the image name
           # (none for Grenton GATE: MySensors there only from a local build)
           - { preset: waveshare-mysensors, target: esp32s3 }
           - { preset: f8-mysensors,        target: esp32s3 }
@@ -114,6 +114,9 @@ jobs:
       - name: Web flasher network update
         run: node test/web/test_ota.mjs
 
+      - name: Web flasher firmware file names
+        run: node test/web/test_image_name.mjs
+
       - name: Tests with coverage
         run: |
           make -C test/host coverage \
@@ -172,10 +175,12 @@ jobs:
       matrix:
         include:
           - preset: gate-http
+            image: custom-esp32s3-gate-N16R8 # artifact opengr8on-<image> (CMakePresets.json vendor.opengr8on)
             build_dir: build/gate-http
             flash_size: 16MB
             psram_size: 8M
           - preset: gate-http-low-memory
+            image: custom-esp32s3-gate-N4R2
             build_dir: build/gate-http-low-memory
             flash_size: 4MB
             psram_size: 2M
@@ -188,14 +193,14 @@ jobs:
       - name: Download gate-http firmware
         uses: actions/download-artifact@v8
         with:
-          name: opengr8on-clu-${{ matrix.preset }}
+          name: opengr8on-${{ matrix.image }}
           path: ${{ matrix.build_dir }}
 
       - name: Ensure emulator files are runner-owned
         run: sudo chown -R "$(id -u):$(id -g)" "${{ matrix.build_dir }}"
 
       - name: Prepare emulator firmware
-        run: cp "${{ matrix.build_dir }}/opengr8on-clu-${{ matrix.preset }}-full.bin" "${{ matrix.build_dir }}/merged-binary.bin"
+        run: cp "${{ matrix.build_dir }}/opengr8on-${{ matrix.image }}-full.bin" "${{ matrix.build_dir }}/merged-binary.bin"
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -319,14 +324,14 @@ jobs:
       - name: Download waveshare firmware
         uses: actions/download-artifact@v8
         with:
-          name: opengr8on-clu-waveshare
+          name: opengr8on-waveshare-esp32-s3-rs485-can-clu-tfbus-N16R8
           path: ${{ env.BUILD_DIR }}
 
       - name: Ensure emulator files are runner-owned
         run: sudo chown -R "$(id -u):$(id -g)" "$BUILD_DIR"
 
       - name: Prepare emulator firmware
-        run: cp "$BUILD_DIR/opengr8on-clu-waveshare-full.bin" "$BUILD_DIR/merged-binary.bin"
+        run: cp "$BUILD_DIR/opengr8on-waveshare-esp32-s3-rs485-can-clu-tfbus-N16R8-full.bin" "$BUILD_DIR/merged-binary.bin"
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -384,14 +389,13 @@ jobs:
             ${{ env.BUILD_DIR }}/tfbus-test/result.txt
           if-no-files-found: ignore
 
-  # Tag v*: GitHub release with, per board and variant, the full image (what the web flasher and
-  # the README commands take) and the application image for network updates (-ota.bin); MySensors
-  # variant with -mysensors before the extension (opengr8on-clu-<board>-<tag>-mysensors.bin,
-  # ...-ota-mysensors.bin). One zip per board holds both complete artifacts, unchanged, as
-  # tfbus/ and mysensors/ (flash_args paths stay relative to each).
-  # Grenton GATE (preset gate): zip only, no .bin assets, only tfbus/ (no MySensors build).
-  # GATE HTTP: opengr8on-gate-http-esp32s3-<tag>.bin, -ota.bin and a zip with the artifact as
-  # firmware/. The 8 MB flash / 8 MB PSRAM variant adds -N8R8 before the extension.
+  # Tag v*: GitHub release. Names come from each preset's vendor.opengr8on (CMakePresets.json):
+  # opengr8on-{device}-{clu|gate}[-{tfbus|mysensors}]-{NxRy}-<tag>.bin is the full image (what the
+  # web flasher and the README commands take), ...-<tag>-ota.bin the application image for network
+  # updates. CLU boards: one zip per board, opengr8on-{device}-clu-{NxRy}-<tag>.zip, with the
+  # complete artifacts unchanged as tfbus/ and mysensors/ (flash_args paths stay relative to each).
+  # GATE: one zip per image, opengr8on-{device}-gate-{NxRy}-<tag>.zip, with the artifact as
+  # firmware/. "bin": false (Grenton GATE) = zip only; "release": false (low-memory) = not released.
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
@@ -400,47 +404,39 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-          pattern: opengr8on-clu-*
+          pattern: opengr8on-*
 
       - name: Assets
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
           mkdir -p assets
-          for dir in artifacts/opengr8on-clu-*; do
-            preset="${dir##*/opengr8on-clu-}"
-            [[ "$preset" == gate-http-low-memory ]] && continue
-            if [[ "$preset" == gate-http || "$preset" == gate-http-N8R8 ]]; then
-              name=opengr8on-gate-http-esp32s3
-              suffix="${preset#gate-http}" # "" or "-N8R8"
-              cp "$dir/opengr8on-clu-${preset}-full.bin" "assets/${name}-${tag}${suffix}.bin"
-              cp "$dir/opengr8on-clu-${preset}-ota.bin" "assets/${name}-${tag}-ota${suffix}.bin"
-              mkdir -p "single/${name}${suffix}"
-              cp -r "$dir" "single/${name}${suffix}/firmware"
-              (cd "single/${name}${suffix}" && zip -qr "../../assets/${name}-${tag}${suffix}.zip" firmware)
-              continue
+          presets=$(jq -r '.configurePresets[].vendor.opengr8on | select(.release != false)
+            | [.device, .type, (.bus // ""), .memory, (.bin != false | tostring)] | join("|")' CMakePresets.json)
+          # "|", not a tab: IFS whitespace would merge the empty bus field of GATE presets
+          while IFS='|' read -r device type bus memory bin; do
+            image="${device}-${type}${bus:+-$bus}-${memory}"
+            dir="artifacts/opengr8on-${image}"
+            [[ -d "$dir" ]] || { echo "missing artifact opengr8on-${image}"; exit 1; }
+            if [[ "$bin" == true ]]; then
+              cp "$dir/opengr8on-${image}-full.bin" "assets/opengr8on-${image}-${tag}.bin"
+              cp "$dir/opengr8on-${image}-ota.bin" "assets/opengr8on-${image}-${tag}-ota.bin"
             fi
-            board="${preset%-mysensors}"
-            variant="${preset#"$board"}" # "" or "-mysensors"
-            if [[ "$board" != gate ]]; then # Grenton GATE: zip only
-              cp "$dir/opengr8on-clu-${preset}-full.bin" "assets/opengr8on-clu-${board}-${tag}${variant}.bin"
-              cp "$dir/opengr8on-clu-${preset}-ota.bin" "assets/opengr8on-clu-${board}-${tag}-ota${variant}.bin"
+            if [[ "$type" == clu ]]; then
+              mkdir -p "zip/${device}-clu-${memory}"
+              cp -r "$dir" "zip/${device}-clu-${memory}/${bus}"
+            else
+              mkdir -p "zip/${image}"
+              cp -r "$dir" "zip/${image}/firmware"
             fi
-            sub=tfbus; [[ -n "$variant" ]] && sub=mysensors
-            mkdir -p "zip/$board"
-            cp -r "$dir" "zip/$board/$sub"
-          done
-          for bdir in zip/*; do
-            board="${bdir##*/}"
-            variants=(tfbus mysensors)
-            [[ "$board" == gate ]] && variants=(tfbus) # Grenton GATE: no MySensors build
-            for sub in "${variants[@]}"; do
-              [[ -d "$bdir/$sub" ]] || { echo "missing $sub variant for $board"; exit 1; }
-            done
-            (cd "$bdir" && zip -qr "../../assets/opengr8on-clu-${board}-${tag}.zip" "${variants[@]}")
+          done <<< "$presets"
+          for zip_dir in zip/*; do
+            (cd "$zip_dir" && zip -qr "../../assets/opengr8on-${zip_dir##*/}-${tag}.zip" .)
           done
           ls -l assets
 

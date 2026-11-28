@@ -42,7 +42,11 @@ class FirmwareReleaseTests(unittest.TestCase):
                     self.assertEqual(archive.read(f"firmware/opengr8on-clu-gate-http{suffix}-full.bin"),
                                      f"gate-http{suffix}:full".encode())
             for board in ("waveshare", "f8", "a8v3", "gate"):
-                expected.add(f"opengr8on-clu-{board}-v-test.zip")
+                filename = f"opengr8on-clu-{board}-v-test.zip"
+                expected.add(filename)
+                with zipfile.ZipFile(assets / filename) as archive:
+                    variants = {name.split("/", 1)[0] for name in archive.namelist()}
+                self.assertEqual(variants, {"tfbus"} if board == "gate" else {"tfbus", "mysensors"})
                 if board != "gate":
                     for kind in ("", "-ota"):
                         for variant in ("", "-mysensors"):

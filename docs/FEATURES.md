@@ -72,8 +72,8 @@ Szczegóły: [MYSENSORS.md](MYSENSORS.md).
   na `C_REQ`, rejestr węzłów (szkic, wersja, bateria).
 - Węzły z `MY_NODE_ID` = AUTO.
 - Czujniki binarne i wyjścia jako kanały emulowanych modułów IO_MODULE_DIN_8 w OM.
-- API `MySensors.*` w USER.LUA: `on`, `onMessage`, `send`, `request`, `internal`, `get`, `nodes`,
-  `status`, `trace`, `slots`, `unmap`.
+- API `MySensors.*` w USER.LUA: `on`, `onMessage`, `off`, `send`, `request`, `internal`, `raw`, `get`,
+  `nodes`, `status`, `trace`, `slots`, `unmap`.
 - Encje Home Assistant dla modułów węzłów.
 
 ## GATE HTTP
@@ -98,8 +98,8 @@ Szczegóły: [MQTT / Home Assistant](../README.md#mqtt--home-assistant).
   urządzenie, przyciski / ekrany paneli i kanały LED jako podurządzenia; nazwy z OM.LUA.
 - Encje dla: DOUT, DIN, DIMM, LED_CHANNEL, LED_CCT, LEDRGB, BUTTON, PANEL_BUTTON, PANEL
   (rysowanie na SMART_PANEL), ROLLER_SHUTTER, czujników paneli, AnalogIN, ONEW_SENSOR,
-  ONE_WIRE_HUB, PowerSupplyVoltage, Calendar, SunriseSunsetCalendar, Statistics, cech
-  użytkownika CLU.
+  ONE_WIRE_HUB, PowerSupplyVoltage, Timer, Calendar, Scheduler, Thermostat v2 (`climate`),
+  PresenceSensor v2, SunriseSunsetCalendar, Statistics, cech użytkownika CLU.
 - Dostępność encji modułu zależna od stanu jego łącza na magistrali.
 - Automatyczne usuwanie z HA encji, które zniknęły z projektu.
 - Encje diagnostyczne: wersja firmware, heap / PSRAM / pamięć Lua, obciążenie poszczególnych
@@ -263,6 +263,6 @@ Szczegóły: [Testy](../README.md#testy).
 - Testy hosta (Linux, ASan, UBSan) kompilujące źródła firmware z zaślepkami ESP-IDF.
 - Sterowniki TF-Bus porównywane bajt po bajcie z przechwytem z prawdziwej CLU.
 - Prelude Lua testowane z prawdziwym OM.LUA; Lua 5.3, 5.5, tryb 32-bitowy.
-- Testy emulatora (prawdziwy obraz ESP32-S3 w `esp-emu`): start, HTTP, UDP.
+- Testy emulatora (prawdziwy obraz ESP32-S3 w `esp-emu`): start, HTTP, UDP, TF-Bus, watchdog.
 - Testy JS flashera (obraz ustawień, OTA).
 - Pomiar pokrycia C i Lua.

@@ -116,7 +116,8 @@ nie odróżni płytki, wgraj obraz właściwy dla swojej.
 Do linii poleceń służy `opengr8on-clu-<płytka>-<wersja>.zip` z wydania: katalog `tfbus/` i
 `mysensors/` (wariant [MySensors](docs/MYSENSORS.md)), każdy z zawartością artefaktu z GitHub Actions
 (`opengr8on-clu-<płytka>` / `opengr8on-clu-<płytka>-mysensors`); `opengr8on-gate-http-esp32s3-<wersja>.zip`
-ma jeden katalog `firmware/` (artefakt `opengr8on-clu-gate-http`):
+ma jeden katalog `firmware/` (artefakt `opengr8on-clu-gate-http`), a zip Grenton GATE tylko `tfbus/`
+(bez gotowego wariantu MySensors):
 
 - `opengr8on-clu-<płytka>[-mysensors]-full.bin`: pełny obraz od adresu `0x0` (ten sam co `.bin`
   wydania),
@@ -163,7 +164,7 @@ esptool --chip esp32s3 --port /dev/ttyUSB0 write-flash 0x12000 cfg.bin
 |---|---|---|
 | `--serial` | `cfg/sn` (u32) | numer seryjny CLU, dziesiętnie (jak `CLU_SERIAL`) |
 | `--pin` | `cfg/pin` | PIN / klucz prywatny, 8 znaków (jak `CLU_PRIVATE_KEY`) |
-| `--wifi-ssid`, `--wifi-pass` | `cfg/wifi_ssid`, `cfg/wifi_pass` | sieć WiFi; tylko obraz `waveshare` (płytki z Ethernetem są budowane bez WiFi) |
+| `--wifi-ssid`, `--wifi-pass` | `cfg/wifi_ssid`, `cfg/wifi_pass` | sieć WiFi; tylko obrazy z WiFi (`waveshare`, `gate-http-esp32s3`; płytki z Ethernetem są budowane bez WiFi) |
 | `--mqtt-uri` | `cfg/mqtt_uri` | broker, np. `mqtt://192.168.1.10:1883`, `mqtts://host:8883`; puste = wartość z menuconfig |
 | `--mqtt-user`, `--mqtt-pass` | `cfg/mqtt_user`, `cfg/mqtt_pass` | dane logowania do brokera |
 | `--ota-pass` | `cfg/ota_pass` | hasło aktualizacji przez sieć, 8..64 bajty (zob. [Aktualizacja przez sieć](#aktualizacja-przez-sieć-ota)); pominięte = OTA wyłączone |
@@ -184,7 +185,7 @@ esptool --chip esp32s3 --port /dev/ttyUSB0 write-flash @flash_args
 
 Bez Pythona: [flasher w przeglądarce](https://psobiech.github.io/opengr8on-clu-esp32/) (wyżej).
 
-Grenton GATE: `--chip esp32`, w pozostałych przykładach bez zmian. Wariant MySensors: katalog
+Grenton GATE: `--chip esp32`, w pozostałych przykładach bez zmian (tylko `tfbus/`). Wariant MySensors: katalog
 `mysensors/`, pełny obraz `opengr8on-clu-<płytka>-mysensors-full.bin`.
 
 ### Obrazy z GitHub Actions
@@ -198,11 +199,11 @@ publikują wydanie.
 
 ### Wymagania do budowania
 
-- **ESP-IDF 6.1** (projekt budowany na 6.1.0, zob. `dependencies.lock`), target `esp32s3` albo
+- **ESP-IDF 6.1** (projekt budowany na 6.1.1, zob. `dependencies.lock`), target `esp32s3` albo
   `esp32` (Grenton GATE).
 - Sieć przy pierwszym budowaniu: component manager pobiera `espressif/mqtt`
   (`components/clu_mqtt/idf_component.yml`), `espressif/w5500` i na `esp32` `espressif/lan87xx`
-  (`main/idf_component.yml`), bo esp-mqtt i sterowniki Ethernet nie są już częścią ESP-IDF 6.
+  (`main/idf_component.yml`) oraz `espressif/onewire_bus` (`components/clu_localio/idf_component.yml`), bo esp-mqtt i sterowniki Ethernet nie są już częścią ESP-IDF 6.
 - Lua jest dołączona w repozytorium (`components/lua`), nic więcej nie trzeba instalować.
 
 ### Budowanie
@@ -211,14 +212,18 @@ Płytkę wybiera preset CMake (`CMakePresets.json`). Każdy ma własny katalog `
 (z wygenerowanym `sdkconfig` w środku) i target, więc można przełączać się między płytkami bez
 `set-target` i bez czyszczenia. Śledzone ustawienia domyślne płytek: `configs/sdkconfig.defaults*`.
 
-| Preset | Płytka | Domyślne |
+| Preset | Płytka | Domyślne (`sdkconfig.defaults` +) |
 |---|---|---|
-| `waveshare` (domyślny) | [Waveshare ESP32-S3-RS485-CAN](docs/devices/waveshare-esp32-s3-rs485-can.md) | `sdkconfig.defaults` |
-| `gate` | [Grenton GATE](docs/devices/grenton-gate.md) (`esp32`) | `sdkconfig.defaults.esp32` |
-| `f8` | [KinCony F8](docs/devices/kincony-f8.md) | `sdkconfig.defaults.f8` |
-| `a8v3` | [KinCony KC868-A8v3](docs/devices/kincony-kc868-a8v3.md) | `sdkconfig.defaults.a8v3` |
-| `gate-http` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 (WiFi) | `sdkconfig.defaults.gate-http` |
-| `gate-http-N8R8` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 N8R8 (8 MB flash, 8 MB PSRAM, WiFi) | `sdkconfig.defaults.gate-http` + `.N8R8` |
+| `waveshare` (domyślny) | [Waveshare ESP32-S3-RS485-CAN](docs/devices/waveshare-esp32-s3-rs485-can.md) | — |
+| `gate` | [Grenton GATE](docs/devices/grenton-gate.md) (`esp32`) | — |
+| `f8` | [KinCony F8](docs/devices/kincony-f8.md) | `.f8` |
+| `a8v3` | [KinCony KC868-A8v3](docs/devices/kincony-kc868-a8v3.md) | `.a8v3` |
+| `waveshare-mysensors`, `f8-mysensors`, `a8v3-mysensors` | jw., wariant [MySensors](docs/MYSENSORS.md) (bez presetu dla Grenton GATE) | płytki + `.mysensors` |
+| `gate-http` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 (WiFi) | `.gate-http` |
+| `gate-http-N8R8` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 N8R8 (8 MB flash, 8 MB PSRAM, WiFi) | `.gate-http` + `.N8R8` |
+| `gate-http-low-memory` | GATE HTTP, profil 4 MB flash / 2 MB PSRAM do [testów emulatora](test/emulator/README.md) (bez wydania) | `.gate-http` + `.gate-http-low-memory` |
+
+ESP-IDF dokłada też plik targetu: `sdkconfig.defaults.esp32s3` / `.esp32` (tablica partycji).
 
 ```bash
 . /opt/esp-idf/export.sh        # ścieżka do Twojej instalacji ESP-IDF
@@ -232,7 +237,7 @@ Jednorazowo bez zmiennej: `idf.py --preset gate build`.
 ### Pierwsze uruchomienie
 
 Log na UART wypisuje `SN=… MAC=… PIN(private key)=…`. Fabryczny klucz projektu jest wyprowadzany z
-PIN-u (`docs/UDP.md` › Encryption and keys). Wpisz PIN w Object Managerze (albo w `clu-repl`) przy
+PIN-u ([opengr8on-node `docs/UDP.pl.md`](https://github.com/psobiech/opengr8on-node/blob/develop/docs/UDP.pl.md#szyfrowanie-i-klucze)). Wpisz PIN w Object Managerze (albo w `clu-repl`) przy
 pierwszym `req_set_key`. Linia z PIN-em trafia tylko na UART, nie na telnet.
 
 ## Architektura
@@ -250,10 +255,12 @@ pierwszym `req_set_key`. Linia z PIN-em trafia tylko na UART, nie na telnet.
 | `components/clu_tftp` | serwer TFTP (a:\ i p:\) |
 | `components/clu_telnet` | konsola logów (TCP 23, tylko odczyt) |
 | `components/clu_mqtt` | MQTT + discovery Home Assistant |
+| `components/clu_http` | obiekty HttpRequest / HttpListener [GATE HTTP](docs/GATE_HTTP.md) |
 | `components/clu_mysensors` | kontroler MySensors, zob. [MYSENSORS.md](docs/MYSENSORS.md) |
 | `components/clu_ota` | aktualizacja firmware przez HTTP z hasłem (`POST /ota`), potwierdzanie nowego obrazu |
 | `components/clu_rtc` | zegar RTC PCF85063 albo DS3231 na I2C (podtrzymywany bateryjnie) |
-| `components/clu_i2c` | wspólne magistrale I2C (jedna na parę pinów: RTC + ekspander IO) |
+| `components/clu_i2c` | wspólne magistrale I2C (jedna na parę pinów: RTC + ekspander IO + wyświetlacz) |
+| `components/clu_display` | ekran statusu na OLED SSD1306 (`CLU_DISPLAY`) |
 | `components/clu_localio` | IO płytki (PCF8575) jako moduł IO_MODULE_DIN_8, wejścia analogowe i czujniki 1-Wire jako ANALOG_DIN + ONE_WIRE, odpowiadające na ramki TF-Bus |
 | `tools/mknvs.py` | obraz partycji `cfg` z ustawieniami dla gotowych obrazów (seryjny, PIN, WiFi, MQTT) |
 | `web/` | flasher w przeglądarce (GitHub Pages): obraz z Releases + ustawienia generowane na stronie (`web/nvs.js`) |
@@ -262,9 +269,11 @@ Partycje (`partitions.csv`): NVS (klucze, PIN, sieć, czas), `cfg` (12 KB pod `0
 z `mknvs.py`, firmware tylko je czyta), dwie partycje aplikacji po 4 MB, FAT 6 MB jako `a:\`
 (projekt, CONFIG.JSON, STORAGE.DAT, certyfikaty).
 Dla `gate-http-N8R8`: `partitions_8mb.csv`, dwie partycje aplikacji po 3 MB i FAT 1920 KB.
+Dla `gate` i `gate-http-low-memory`: `partitions_4mb.csv`, dwie partycje
+aplikacji po 1,5 MB i FAT 896 KB.
 
-> **Pokrycie testami:** Ponad 2079 testów, pokryte 96,7% linii (75% gałęzi)
-> całego kodu C i 98,8% kodu Lua; razem 97,1%.
+> **Pokrycie testami:** Ponad 2265 testów, pokryte 96,5% linii (75% gałęzi)
+> całego kodu C i 99,0% kodu Lua; razem 97,1%.
 > Testy hosta zastępują ESP-IDF zaślepkami: nie sprawdzają WiFi, FAT, UART ani zegarów na
 > prawdziwym sprzęcie. Uzupełniają je testy emulatora ([test/emulator](test/emulator/README.md),
 > w CI): prawdziwy obraz ESP32-S3 w `esp-emu`.
@@ -278,7 +287,7 @@ Punkt odniesienia: CLU_ZWAVE_2 z firmware 5.15.24 (build 2635; raportowane fwApi
 
 | Obszar | Stan | Uwagi |
 |---|---|---|
-| Discovery, `req_set_key`, `req_reset`, `req:` (Lua), clientReport | ✅ | AES-128-CBC, klucze jak w `docs/UDP.md` |
+| Discovery, `req_set_key`, `req_reset`, `req:` (Lua), clientReport | ✅ | AES-128-CBC, klucze jak w [opengr8on-node `docs/UDP.pl.md`](https://github.com/psobiech/opengr8on-node/blob/develop/docs/UDP.pl.md) |
 | `req_set_clu_ip` | ✅ | statyczny IP w NVS (osobno dla interfejsu, przez który przyszło żądanie), zakładana maska /24, `0.0.0.0` = powrót do DHCP; DNS z cech 25/26 |
 | Czas: SNTP (cecha 22), TimeZone (23), OnTimeChange (zdarzenie 13) | ✅ | zapisywane w NVS |
 | TFTP (`req_start_ftp` / `req_tftp_stop`, octet + netascii) | ✅ | |
@@ -417,10 +426,10 @@ Podmenu **RS485 bus (TF-Bus / MySensors)**.
 
 | Opcja | Domyślnie | Opis |
 |---|---|---|
-| `CLU_BUS` | `CLU_TFBUS` | co działa na pinach RS485 / UART: `CLU_TFBUS` (master TF-Bus), `CLU_MYSENSORS` ([MYSENSORS.md](docs/MYSENSORS.md)) albo `CLU_BUS_NONE` (RS485 wyłączone: tylko obiekty wirtualne, skrypty, usługi sieciowe i IO na płytce; jedyny wybór przy GATE) |
+| `CLU_BUS` | `CLU_TFBUS` | co działa na pinach RS485 / UART: `CLU_TFBUS` (master TF-Bus), `CLU_MYSENSORS` ([MYSENSORS.md](docs/MYSENSORS.md)) albo `CLU_BUS_NONE` (RS485 wyłączone: tylko obiekty wirtualne, skrypty, usługi sieciowe i IO na płytce; jedyny wybór przy `CLU_DEVICE` = GATE HTTP) |
 | `CLU_RS485_UART` | 1 | numer UART |
-| `CLU_RS485_TX_GPIO` / `RX_GPIO` | 17 / 18 | piny |
-| `CLU_RS485_DE_GPIO` | 21 | pin DE/RE, `-1` = transceiver z automatycznym kierunkiem |
+| `CLU_RS485_TX_GPIO` / `RX_GPIO` | z płytki (Custom: 17 / 18, na `esp32` 4 / 3) | piny |
+| `CLU_RS485_DE_GPIO` | z płytki (Custom: 21, na `esp32` 5) | pin DE/RE, `-1` = transceiver z automatycznym kierunkiem (F8, A8v3) |
 | `CLU_TFBUS_BAUD` | 115200 | prędkość TF-Bus (MySensors: własna opcja, zob. [MYSENSORS.md](docs/MYSENSORS.md)) |
 
 ### IO na płytce, RTC, wyświetlacz
@@ -432,7 +441,7 @@ Opcje **On-board IO as a TF-Bus module (PCF8575)**, **RTC** i wyświetlacza, w m
 |---|---|---|
 | `CLU_LOCAL_IO` | n (y w profilach F8 / A8v3) | 8 przekaźników + 8 wejść płytki na PCF8575 jako IO_MODULE_DIN_8, zob. [KinCony F8](docs/devices/kincony-f8.md), [KC868-A8v3](docs/devices/kincony-kc868-a8v3.md); działa z każdym `CLU_BUS`, także bez RS485 (`CLU_BUS_NONE`) |
 | `CLU_LOCAL_IO_SDA_GPIO` / `SCL_GPIO` | 8 / 18 | I2C ekspandera (te same piny co RTC = wspólna magistrala) |
-| `CLU_LOCAL_IO_ADDR` | 0x24 | adres PCF8575 |
+| `CLU_LOCAL_IO_ADDR` | 0x24 (A8v3: 0x22) | adres PCF8575 |
 | `CLU_LOCAL_IO_OUT_PINS` | P10–P17 | przekaźniki na P10–P17 (wejścia P00–P07, F8) albo P00–P07 (wejścia P10–P17, A8v3) |
 | `CLU_LOCAL_IO_OUT_ACTIVE_LOW` / `IN_ACTIVE_LOW` | y / y | polaryzacja wyjść / wejść |
 | `CLU_LOCAL_IO_SN` | losowy | numer seryjny modułu (dziesiętnie), zapisywany w NVS |
@@ -451,7 +460,7 @@ Opcje **On-board IO as a TF-Bus module (PCF8575)**, **RTC** i wyświetlacza, w m
 |---|---|---|
 | `CLU_SOFT_RESET` | y | `req_reset` przeładowuje Lua zamiast restartu układu |
 | `CLU_SETUP_WINDOW_S` | 0 | okno konfiguracji po uruchomieniu CLU [s]: discovery, zmiana klucza/IP, TFTP (`0` = zawsze) |
-| `CLU_SETUP_BUTTON_GPIO` | 0 (BOOT) | przycisk otwierający okno konfiguracji w trakcie pracy, `-1` = brak |
+| `CLU_SETUP_BUTTON_GPIO` | 0 (BOOT; GATE: 34) | przycisk otwierający okno konfiguracji w trakcie pracy, `-1` = brak; tylko gdy `CLU_SETUP_WINDOW_S` ≠ 0 |
 | `CLU_LUA_5_3` / `CLU_LUA_5_5` | 5.3 | wersja Lua (5.3 jak w CLU, 5.5 eksperymentalnie) |
 | `CLU_LUA_FLOAT` | y | liczby Lua typu `float` (~7 cyfr znaczących) zamiast `double`; liczby całkowite Lua pozostają 64-bitowe |
 | `CLU_LUA_32BITS` | n | tryb ograniczony: liczby całkowite Lua są 32-bitowe (≥2³¹ stają się ujemne), a `millis` przekracza zakres po ok. 24,9 dnia; liczby Lua typu `float` |
@@ -574,13 +583,17 @@ starszego firmware (`homeassistant/<component>/opengr8on_CLU<serial>/<id>/config
 | ONEW_SENSOR (23) | `sensor` °C | — |
 | ONE_WIRE_HUB (73) | `sensor` aktywne czujniki (diagnostyka), `button` RefreshSensors | PRESS → RefreshSensors |
 | PANEL (29, SMART_PANEL_FM_4) | własne urządzenie pod panelem: `event` (gesture_up/down/left/right, proximity, page_change, display_on/off), `button` Display On / Beep / Display Clear / Display Show Buttons / Display Next Page / Display Previous Page, `text` Display Text, `number` Display X / Y / Display Page, `select` Display Font | Display Clear: wybudzenie + ClearScreen + wyświetlenie; Display Text: wybudzenie + PrintText(X, Y, tekst ≤ 16 znaków, czcionka) + wyświetlenie, bez czyszczenia (Clear, potem kilka Text składa ekran); każda encja kończy rysowanie sama (inaczej panel pokazuje `! TIMEOUT !`), Draw zamiast DisplayContent na panelach z fwApiVer < 5; Display Page → SetPageNr (stan: ostatnio ustawiona strona); brak polecenia wyłączenia ekranu |
+| Timer (6) | `sensor` pozostały czas (s, zaokrąglany w górę), `button` start / stop | PRESS → Start / Stop |
 | Calendar (15) | `switch` State, `sensor` ToNextRun (min), `event` calendar | ON/OFF → Start/Stop |
+| Scheduler (16) | `sensor` Value, `switch` running (State) | ON/OFF → Start/Stop |
+| Thermostat v2 (18) | `climate`: tryb off / heat, presety none / away / auto / boost, temperatura zadana i bieżąca, akcja heating / idle | temperatura (5–35 °C, krok 0,5) → PointValue; heat / off → Start / Stop; away → tryb urlopowy, auto → harmonogram, boost → HeatUp (+5 °C na 60 min), none → wyjście z away / auto |
+| PresenceSensor v2 (40) | `binary_sensor` occupancy, `switch` locked | ON/OFF → Locked (cecha 5) |
 | SunriseSunsetCalendar (39) | `sensor` wschód / zachód (timestamp), `binary_sensor` dzień | — |
 | Statistics (47) / StatisticsPulse (48) | `sensor` Value | — |
 | cecha użytkownika CLU (`_type` w OM.LUA) | `number` (liczba, pole), `text` (napis, do 255 bajtów), `switch` (boolean) | wartość → zmienna (przez `setVar` z OM.LUA) |
 | lokalna CLU (0)¹ | `sensor` czas startu i stan (starting/ok/emergency), `event` time_change | — |
 | moduł TF-Bus (2)¹ | `binary_sensor` connectivity | — |
-| firmware (`system`)¹ | `sensor` wersja firmware, heap / min. heap / PSRAM / pamięć Lua (KiB), RSSI, IP, przyczyna resetu, moduły online / łącznie / pominięte odpytania; `button` Restart | — |
+| firmware (`system`)¹ | `sensor` wersja firmware, heap / min. heap / PSRAM / pamięć Lua (KiB), obciążenie rdzeni CPU, RSSI, IP, przyczyna resetu, ostatnia awaria, moduły online / łącznie / pominięte odpytania, obciążenie / zajętość TF-Bus; `button` Restart | — |
 
 Kanały modułów płytki (on-board IO), za którymi nie ma sprzętu, nie dostają domyślnych encji: OM
 widzi wszystkie obiekty emulowanego modułu, a np. DOUT modułu wejść GPIO niczego nie sterują,
@@ -644,7 +657,7 @@ MQTT.hide("system")                                  -- no firmware entities
 MQTT.publish("custom/topic", "payload", true)        -- retained; MQTT.connected(), MQTT.root
 ```
 
-- Rodzaje: `switch`, `light` (DIMM / LED_CHANNEL: jasność, LED_CCT: jasność + temperatura, LEDRGB: RGBW, inne: ON/OFF), `binary_sensor`, `sensor`, `number`, `text` (`max` = długość), `select` (`map = {[wartość] = "opcja"}`; `number` / `text` / `select` także `read = function(o)` /
+- Rodzaje: `switch`, `light` (DIMM / LED_CHANNEL: jasność, LED_CCT: jasność + temperatura, LEDRGB: RGBW, inne: ON/OFF), `binary_sensor`, `sensor`, `number`, `text` (`max` = długość), `climate` (Thermostat v2), `select` (`map = {[wartość] = "opcja"}`; `number` / `text` / `select` także `read = function(o)` /
   `write = function(o, v)` zamiast cechy), `cover`, `event`, `button`, `module`.
 - Opcje: `name` (zastępuje etykietę obiektu), `name_suffix` (dopisywany do etykiety), `subdevice = true`
   (obiekt modułu jako osobne urządzenie HA pod modułem, nazwane etykietą; encja ma wtedy nazwę
@@ -778,7 +791,7 @@ Kod źródłowy projektu jest objęty licencją [AGPLv3](LICENSE.txt), z wyjątk
 zewnętrznych wymienionych niżej.
 
 Lua (`components/lua`) jest objęta licencją MIT (`components/lua/LICENSE`). Komponenty pobierane
-przez component manager (`espressif/mqtt`) i ESP-IDF mają własne licencje.
+przez component manager (`espressif/mqtt`, `espressif/w5500`, `espressif/lan87xx`, `espressif/onewire_bus`) i ESP-IDF mają własne licencje.
 
 Opisy protokołów, na których opiera się firmware, pochodzą z
 [opengr8on-node](https://github.com/psobiech/opengr8on-node) (dokumentacja: CC BY-SA 4.0).
@@ -828,7 +841,7 @@ Project source code is licensed under [AGPLv3](LICENSE.txt), except for the thir
 listed below.
 
 Lua (`components/lua`) is MIT-licensed (`components/lua/LICENSE`). Components fetched by the
-component manager (`espressif/mqtt`) and ESP-IDF carry their own licenses.
+component manager (`espressif/mqtt`, `espressif/w5500`, `espressif/lan87xx`, `espressif/onewire_bus`) and ESP-IDF carry their own licenses.
 
 Protocol descriptions the firmware is based on come from
 [opengr8on-node](https://github.com/psobiech/opengr8on-node) (documentation: CC BY-SA 4.0).

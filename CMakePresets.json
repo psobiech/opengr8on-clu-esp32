@@ -82,16 +82,6 @@
             }
         },
         {
-            "name": "gate-mysensors",
-            "displayName": "Grenton GATE — MySensors gateway",
-            "binaryDir": "build/gate-mysensors",
-            "cacheVariables": {
-                "IDF_TARGET": "esp32",
-                "SDKCONFIG": "${sourceDir}/build/gate-mysensors/sdkconfig",
-                "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.mysensors"
-            }
-        },
-        {
             "name": "f8-mysensors",
             "displayName": "KinCony F8 — MySensors gateway",
             "binaryDir": "build/f8-mysensors",

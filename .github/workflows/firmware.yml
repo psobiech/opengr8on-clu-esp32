@@ -27,8 +27,8 @@ jobs:
           - { preset: f8,        target: esp32s3 } # KinCony F8 (Ethernet W5500)
           - { preset: a8v3,      target: esp32s3 } # KinCony KC868-A8v3 (Ethernet W5500)
           # MySensors gateway variants (configs/sdkconfig.defaults.mysensors): release images end in -mysensors.bin
+          # (none for Grenton GATE: MySensors there only from a local build)
           - { preset: waveshare-mysensors, target: esp32s3 }
-          - { preset: gate-mysensors,      target: esp32 }
           - { preset: f8-mysensors,        target: esp32s3 }
           - { preset: a8v3-mysensors,      target: esp32s3 }
     uses: ./.github/workflows/build-firmware.yml
@@ -389,7 +389,7 @@ jobs:
   # variant with -mysensors before the extension (opengr8on-clu-<board>-<tag>-mysensors.bin,
   # ...-ota-mysensors.bin). One zip per board holds both complete artifacts, unchanged, as
   # tfbus/ and mysensors/ (flash_args paths stay relative to each).
-  # Grenton GATE (preset gate, gate-mysensors): zip only, no .bin assets.
+  # Grenton GATE (preset gate): zip only, no .bin assets, only tfbus/ (no MySensors build).
   # GATE HTTP: opengr8on-gate-http-esp32s3-<tag>.bin, -ota.bin and a zip with the artifact as
   # firmware/. The 8 MB flash / 8 MB PSRAM variant adds -N8R8 before the extension.
   release:
@@ -435,8 +435,12 @@ jobs:
           done
           for bdir in zip/*; do
             board="${bdir##*/}"
-            [[ -d "$bdir/tfbus" && -d "$bdir/mysensors" ]] || { echo "missing variant for $board"; exit 1; }
-            (cd "$bdir" && zip -qr "../../assets/opengr8on-clu-${board}-${tag}.zip" tfbus mysensors)
+            variants=(tfbus mysensors)
+            [[ "$board" == gate ]] && variants=(tfbus) # Grenton GATE: no MySensors build
+            for sub in "${variants[@]}"; do
+              [[ -d "$bdir/$sub" ]] || { echo "missing $sub variant for $board"; exit 1; }
+            done
+            (cd "$bdir" && zip -qr "../../assets/opengr8on-clu-${board}-${tag}.zip" "${variants[@]}")
           done
           ls -l assets
 

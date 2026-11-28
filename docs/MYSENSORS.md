@@ -17,6 +17,7 @@ moduły emulowane przez firmware (MySensors niżej i wbudowane IO `CLU_LOCAL_IO`
 `OpenGr8on ESP32 CLU` → `RS485 bus (TF-Bus / MySensors)`: `Protocol` = `MySensors gateway`, tam
 też piny (`CLU_RS485_*`, wspólne z TF-Bus) i prędkość oraz podmenu `MySensors gateway` z opcjami
 poniżej. Wbudowane IO (`CLU_LOCAL_IO`) jest osobną opcją zaraz pod tym menu.
+Dla Grenton GATE nie ma presetu ani gotowego obrazu MySensors: wybierz opcję w menuconfig i zbuduj samodzielnie.
 
 | Opcja | Domyślnie | Opis |
 |---|---|---|
@@ -58,6 +59,8 @@ węzłów wypełniają rejestr.
 | `S_BINARY` / `S_LIGHT`, `S_SPRINKLER` | DOUT | `V_STATUS` |
 | `S_LOCK` | DOUT | `V_LOCK_STATUS` |
 
+- `S_BINARY` z opisem zaczynającym się od `INPUT` (bez względu na wielkość liter) to DIN zasilany
+  `V_STATUS`: niektóre płytki wejść/przekaźników prezentują wejścia jako `S_BINARY`, jak przekaźniki.
 - DOUT z OM → `C_SET` do węzła; stan zgłoszony przez węzeł (albo wysłany skryptem) wraca na DOUT.
 - Bramka offline (`MySensors.status().connected` = false) → moduły nie odpowiadają, OM widzi je
   jako niedostępne.
@@ -111,9 +114,11 @@ local V = MySensors.V
 MySensors.on(12, 1, V.V_TEMP, function(t) VAR_TEMP:set(0, t) end)   -- C_SET from node 12, child 1
 MySensors.on(nil, nil, V.V_TRIPPED, function(v, msg) print(msg.node, v) end) -- nil = any
 MySensors.onMessage(function(msg) end)          -- every message: node, child, cmd, ack, type, payload
+MySensors.off(handle)                           -- remove a handler returned by on / onMessage
 MySensors.send(13, 7, V.V_STATUS, true)         -- C_SET (true/false -> 1/0), optional ack
 MySensors.request(13, 7, V.V_STATUS)            -- C_REQ
 MySensors.internal(13, 255, MySensors.I.I_REBOOT)
+MySensors.raw(13, 7, MySensors.C.C_SET, V.V_STATUS, 1) -- any command type, optional ack
 local value, age_ms = MySensors.get(12, 1, V.V_TEMP)
 MySensors.nodes()                               -- {[id] = {sketch, version, lib, battery, age_ms, children}}
 MySensors.status()                              -- {connected, version, rx, tx, dropped, bad, rx_bytes, link, trace}
@@ -164,6 +169,7 @@ firmware-emulated modules (MySensors below and built-in IO `CLU_LOCAL_IO`).
 `OpenGr8on ESP32 CLU` → `RS485 bus (TF-Bus / MySensors)`: `Protocol` = `MySensors gateway`, plus
 pins (`CLU_RS485_*`, shared with TF-Bus), baud rate and the `MySensors gateway` submenu with the
 options below. Built-in IO (`CLU_LOCAL_IO`) is a separate option right below that menu.
+There is no MySensors preset or prebuilt image for Grenton GATE: select the option in menuconfig and build it yourself.
 
 | Option | Default | Description |
 |---|---|---|
@@ -205,6 +211,8 @@ registry.
 | `S_BINARY` / `S_LIGHT`, `S_SPRINKLER` | DOUT | `V_STATUS` |
 | `S_LOCK` | DOUT | `V_LOCK_STATUS` |
 
+- `S_BINARY` whose description starts with `INPUT` (case-insensitive) is a DIN fed by `V_STATUS`:
+  some input/relay boards present their inputs as `S_BINARY`, like the relays.
 - DOUT from OM → `C_SET` to the node; state reported by the node (or sent from a script) updates
   DOUT.
 - Gateway offline (`MySensors.status().connected` = false) → modules do not respond, OM sees them as
@@ -258,9 +266,11 @@ local V = MySensors.V
 MySensors.on(12, 1, V.V_TEMP, function(t) VAR_TEMP:set(0, t) end)   -- C_SET from node 12, child 1
 MySensors.on(nil, nil, V.V_TRIPPED, function(v, msg) print(msg.node, v) end) -- nil = any
 MySensors.onMessage(function(msg) end)          -- every message: node, child, cmd, ack, type, payload
+MySensors.off(handle)                           -- remove a handler returned by on / onMessage
 MySensors.send(13, 7, V.V_STATUS, true)         -- C_SET (true/false -> 1/0), optional ack
 MySensors.request(13, 7, V.V_STATUS)            -- C_REQ
 MySensors.internal(13, 255, MySensors.I.I_REBOOT)
+MySensors.raw(13, 7, MySensors.C.C_SET, V.V_STATUS, 1) -- any command type, optional ack
 local value, age_ms = MySensors.get(12, 1, V.V_TEMP)
 MySensors.nodes()                               -- {[id] = {sketch, version, lib, battery, age_ms, children}}
 MySensors.status()                              -- {connected, version, rx, tx, dropped, bad, rx_bytes, link, trace}

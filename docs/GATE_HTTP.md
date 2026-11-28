@@ -10,7 +10,8 @@ Zachowanie obiektów według
 [instrukcji GATE HTTP](https://storage.grenton.com/docs/manuals/beta/GATE_HTTP_User_Manual_PL.pdf)
 (firmware 1.4.2-2346): skrypty z instrukcji działają bez zmian.
 
-Gotowy obraz: preset `gate-http` (ESP32-S3, 16 MB flash / 8 MB PSRAM, WiFi), w wydaniach
+Gotowy obraz: preset `gate-http` (dowolna płytka ESP32-S3, 16 MB flash / 8 MB PSRAM, WiFi; płytka
+`Custom` w menuconfig, bez RTC: czas z SNTP), w wydaniach
 `opengr8on-gate-http-esp32s3-<wersja>.bin` / `…-ota.bin`.
 Dla ESP32-S3 N8R8 (8 MB flash / 8 MB octal PSRAM): preset `gate-http-N8R8`, obrazy
 `opengr8on-gate-http-esp32s3-<wersja>-N8R8.bin` / `…-<wersja>-ota-N8R8.bin`.
@@ -198,7 +199,8 @@ Object behavior follows the
 [GATE HTTP manual (PL)](https://storage.grenton.com/docs/manuals/beta/GATE_HTTP_User_Manual_PL.pdf)
 (firmware 1.4.2-2346): scripts from the manual work without changes.
 
-Prebuilt image: `gate-http` preset (ESP32-S3, 16 MB flash / 8 MB PSRAM, WiFi), in releases as
+Prebuilt image: `gate-http` preset (any ESP32-S3 board, 16 MB flash / 8 MB PSRAM, WiFi; board
+`Custom` in menuconfig, no RTC: time from SNTP), in releases as
 `opengr8on-gate-http-esp32s3-<version>.bin` / `…-ota.bin`.
 For ESP32-S3 N8R8 (8 MB flash / 8 MB octal PSRAM): `gate-http-N8R8` preset, images
 `opengr8on-gate-http-esp32s3-<version>-N8R8.bin` / `…-<version>-ota-N8R8.bin`.

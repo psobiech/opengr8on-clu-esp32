@@ -1,0 +1,2 @@
+# Fuzz seeds are raw bytes (HTTP CR LF, NULs): never convert line endings.
+test/host/fuzz/seeds/** binary

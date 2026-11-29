@@ -21,6 +21,11 @@ HDRS := $(wildcard $(COMP)/*/include/*.h $(COMP)/tfbus_drivers/*.h $(MAIN)/*.h)
 $(OUT)/test_proto: test_proto.c $(PROTO)/tfbus_frame.c $(PROTO)/clu_keys.c $(PROTO)/tftp_proto.c $(PROTO)/http_proto.c $(HDRS)
 	$(TCC) $(CFLAGS) -o $@ $(filter %.c,$^)
 
+# Round trips and invariants of the same codecs (plus MySensors) over seeded generated inputs.
+$(OUT)/test_proto_props: test_proto_props.c $(PROTO)/tfbus_frame.c $(PROTO)/clu_keys.c $(PROTO)/tftp_proto.c \
+                         $(PROTO)/ms_proto.c $(PROTO)/ms_rs485.c $(HDRS)
+	$(TCC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -o $@ $(filter %.c,$^)
+
 # Lua version under test: make LUA=5.5 clean test; LUA_FLOAT=0 uses doubles, LUA32=1 uses 32-bit
 # integers and floats.
 LUA ?= 5.3
@@ -223,7 +228,7 @@ $(OUT)/test_crypto: test_crypto.c $(COMP)/clu_crypto/clu_crypto.c $(PROTO)/clu_k
 
 HAVE_MBEDTLS3 := $(wildcard $(MBEDTLS3_INC)/psa/crypto.h)
 
-C_TESTS := test_proto test_drivers test_master test_udp test_udp_nobus test_uart test_localio test_localio_sensors test_localio_hw test_localio_f8 test_localio_a8v3 test_sys test_crash test_tftp test_telnet test_ota test_mqttc test_httpc test_mysensors test_lua test_main test_main_nobus test_main_mysensors test_main_gate test_time_nortc test_rtc test_display test_oled test_eth_emac test_eth_w5500
+C_TESTS := test_proto test_proto_props test_drivers test_master test_udp test_udp_nobus test_uart test_localio test_localio_sensors test_localio_hw test_localio_f8 test_localio_a8v3 test_sys test_crash test_tftp test_telnet test_ota test_mqttc test_httpc test_mysensors test_lua test_main test_main_nobus test_main_mysensors test_main_gate test_time_nortc test_rtc test_display test_oled test_eth_emac test_eth_w5500
 C_TESTS := $(addprefix $(OUT)/,$(C_TESTS) $(if $(HAVE_MBEDTLS3),test_crypto))
 
 .PHONY: test test-c clean coverage
@@ -231,6 +236,7 @@ test: test-c test-lua
 
 test-c: $(C_TESTS)
 	$(OUT)/test_proto
+	$(OUT)/test_proto_props
 	$(OUT)/test_drivers
 	$(OUT)/test_master 2>/dev/null
 	$(OUT)/test_udp 2>/dev/null
@@ -276,6 +282,36 @@ test-lua:
 	$(LUA_RUN) test_mysensors.lua
 	$(LUA_RUN) test_http.lua
 	$(if $(OM),$(LUA_RUN) test_prelude.lua "$(OM)")
+
+# libFuzzer harnesses (fuzz/) for the parsers of untrusted input: HTTP head, TF-Bus stream and
+# payloads, MySensors lines / MyMessage / RS485, TFTP request / path / netascii, PKCS#7. Needs clang.
+# make fuzz [FUZZ_TIME=<seconds per harness>]; the corpus grows in $(OUT)/fuzz/corpus, seeded from
+# fuzz/seeds; a crash is saved as $(OUT)/fuzz/crash-<hash> (replay: $(OUT)/fuzz/<harness> <file>).
+FUZZ_CC ?= clang
+FUZZ_TIME ?= 30
+FUZZ_CFLAGS := -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=fuzzer,address,undefined \
+               -fno-sanitize-recover=undefined -I$(PROTO)/include
+FUZZ_HARNESSES := fuzz_http_head fuzz_tfbus fuzz_mysensors fuzz_tftp fuzz_pkcs7
+FUZZ_SRCS_fuzz_http_head := $(PROTO)/http_proto.c
+FUZZ_SRCS_fuzz_tfbus := $(PROTO)/tfbus_frame.c $(PROTO)/tfbus_vmod.c
+FUZZ_SRCS_fuzz_mysensors := $(PROTO)/ms_proto.c $(PROTO)/ms_rs485.c
+FUZZ_SRCS_fuzz_tftp := $(PROTO)/tftp_proto.c
+FUZZ_SRCS_fuzz_pkcs7 := $(PROTO)/clu_keys.c
+
+define FUZZ_RULE
+$(OUT)/fuzz/$(1): fuzz/$(1).c fuzz/fuzz_check.h $(FUZZ_SRCS_$(1)) $(HDRS)
+	mkdir -p $(OUT)/fuzz
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $$@ fuzz/$(1).c $(FUZZ_SRCS_$(1))
+endef
+$(foreach harness,$(FUZZ_HARNESSES),$(eval $(call FUZZ_RULE,$(harness))))
+
+.PHONY: fuzz
+fuzz: $(addprefix $(OUT)/fuzz/,$(FUZZ_HARNESSES))
+	for harness in $(FUZZ_HARNESSES); do \
+	    mkdir -p $(OUT)/fuzz/corpus/$$harness && \
+	    $(OUT)/fuzz/$$harness -max_total_time=$(FUZZ_TIME) -print_final_stats=1 -artifact_prefix=$(OUT)/fuzz/ \
+	        $(OUT)/fuzz/corpus/$$harness fuzz/seeds/$$harness || exit 1; \
+	done
 
 # Event coverage: every event the supported OM interfaces declare is fired or listed as missing
 # (check_events.py). The interface files are not in the repository: make test-events INTERFACES=<dir>.

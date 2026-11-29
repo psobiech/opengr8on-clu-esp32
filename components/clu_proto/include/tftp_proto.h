@@ -92,7 +92,8 @@ size_t tftp_error(uint8_t *out, size_t cap, uint16_t code, const char *msg);
  *
  * @param in         Input chunk.
  * @param len        Input length.
- * @param out        Output buffer (at least len bytes).
+ * @param out        Output buffer (at least len + 1 bytes: a CR pending from the previous chunk is
+ *                   written before this chunk's first byte).
  * @param pending_cr Carries a pending CR across chunks.
  * @return Bytes written to @p out.
  */

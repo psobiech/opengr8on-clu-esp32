@@ -416,6 +416,20 @@ static void test_time(void)
     clu_time_set_ntp_server("ntp2.example");
     check("time: new server restarts SNTP", s_sntp_init == 2 && s_sntp_stop == 1 && !strcmp(s_sntp_server, "ntp2.example"));
 
+    // GATE UseNTP: off stops SNTP and keeps it stopped; on starts it again with the current server
+    clu_time_set_ntp_enabled(true);
+    check("time: NTP on while on -> nothing", s_sntp_init == 2 && s_sntp_stop == 1);
+    clu_time_set_ntp_enabled(false);
+    check("time: NTP off stops SNTP", s_sntp_init == 2 && s_sntp_stop == 2);
+    clu_time_set_ntp_enabled(false);
+    clu_time_start_sntp();
+    clu_time_set_ntp_server("ntp3.example");
+    check("time: NTP off -> repeat, network up and new server do not run SNTP", s_sntp_init == 2 && s_sntp_stop == 2);
+    clu_time_set_ntp_enabled(true);
+    check("time: NTP on starts SNTP with the server set while off",
+          s_sntp_init == 3 && s_sntp_stop == 2 && !strcmp(s_sntp_server, "ntp3.example"));
+    clu_time_set_ntp_server("ntp2.example");
+
     clu_time_set_zone(0);
     int commits = nvs_commits;
     check("time: same zone ignored", commits == nvs_commits);

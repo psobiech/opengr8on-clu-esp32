@@ -164,6 +164,33 @@ jobs:
       - name: Tests
         run: make -C test/host test LUA="${{ matrix.lua }}" LUA32="${{ matrix.lua32 }}"
 
+  # libFuzzer on the parsers of untrusted input (test/host/fuzz), a fixed time per harness.
+  fuzz:
+    name: Fuzzing (parsers of network / bus input)
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-rt-dev libc6-dev make
+
+      - name: Allow AddressSanitizer
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Fuzz
+        run: make -C test/host fuzz FUZZ_TIME=60
+
+      - name: Upload crash inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-crashes
+          path: test/host/out/fuzz/crash-*
+          if-no-files-found: ignore
+
   emulator:
     name: idfEmulator integration (${{ matrix.preset }})
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}

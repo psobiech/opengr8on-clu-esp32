@@ -1,0 +1,5 @@
+GET /api/x?a=1&b=2 HTTP/1.1
+Host: gate
+X-A:  v  
+
+rest

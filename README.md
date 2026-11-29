@@ -702,11 +702,14 @@ make -C test/host LUA_FLOAT=0 clean test           # kontrolnie z liczbami Lua t
 make -C test/host LUA32=1 clean test               # tryb Lua 32-bit: int32 + float
 make -C test/host LUA=5.5 LUA32=1 clean test      # tryb 32-bit także na Lua 5.5
 make -C test/host coverage                        # pokrycie C (gcov) i Lua; FAIL_UNDER=<%> = próg
+make -C test/host fuzz                            # libFuzzer (clang) na parserach danych z sieci / magistrali; FUZZ_TIME=<s> na harness
 ```
 
 | Test | Co sprawdza |
 |---|---|
-| `test_proto` | ramkowanie TF-Bus, wyprowadzanie kluczy, TFTP |
+| `test_proto` | ramkowanie TF-Bus, wyprowadzanie kluczy, TFTP, nagłówek żądania HTTP |
+| `test_proto_props` | kodeki `clu_proto` na generowanych danych (stałe ziarno): kodowanie → dekodowanie daje wejście, strumienie TF-Bus / RS485 dzielone w losowych miejscach i z szumem dają te same ramki, ścieżki TFTP zawsze w `/fs/<dysk>/` |
+| `fuzz/` (`make fuzz`) | harnessy libFuzzer: nagłówek HTTP, strumień i payloady TF-Bus, MySensors (linie, MyMessage, RS485), żądania / ścieżki / netascii TFTP, PKCS#7; ziarna w `fuzz/seeds`, crash w `out/fuzz/crash-*` |
 | `test_crypto` | AES i klucze vs. wektory z opengr8on-node |
 | `test_drivers` | sekwencje sterowników bajt po bajcie vs. przechwyt prawdziwej CLU |
 | `test_master` | master magistrali na symulowanej magistrali (adresowanie, discovery, odpytywanie) |

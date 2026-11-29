@@ -467,6 +467,20 @@ int main(void)
         check_posts("RELAY_DIN_4 PowerSupplyVoltage: value, change, range",
                     "POW[0]=23.13 POW[1]=96.375 POW[0]=21 POW[1]=87.5 POW!0 POW!1 "
                     "POW[0]=20 POW[1]=83.3333 POW!0 POW!1 POW!3 ");
+
+        // Sensitivity (3), MinValue (5), MaxValue (6) set from Lua; other channels / features ignored
+        lua_set(m, 12, 0, 3, 0.1);
+        lua_set(m, 12, 0, 5, 20.5);
+        lua_set(m, 12, 0, 6, 21.5);
+        lua_set(m, 12, 1, 3, 9);
+        lua_set(m, 12, 0, 0, 99);
+        posts_reset();
+        status(m, "02 01 01 01 00 02 02 10 d5 07"); // 20.05: < 0.1 V change, still out of range
+        status(m, "02 01 01 01 00 02 02 10 0c 08"); // 20.60: change, back in range, % of 21.5 V
+        status(m, "02 01 01 01 00 02 02 10 70 08"); // 21.60: above the new MaxValue
+        check_posts("RELAY_DIN_4 PowerSupplyVoltage: Sensitivity / MinValue / MaxValue from Lua",
+                    "POW[0]=20.6 POW[1]=95.814 POW!0 POW!2 POW!6 "
+                    "POW[0]=21.6 POW[1]=100.465 POW!0 POW!2 POW!3 ");
     }
 
     // ---------------- ROLLER_SH_DIN_3

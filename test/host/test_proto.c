@@ -336,6 +336,16 @@ int main(void)
         check("tftp out buffer too small", !tftp_resolve_path("/fs", "a:\\MAIN.LUA", path, 10));
         check("tftp P: uppercase drive", tftp_resolve_path("/fs", "P:\\X", path, sizeof path) &&
                                              strcmp(path, "/fs/p/X") == 0);
+        check("tftp repeated separators after the drive skipped",
+              tftp_resolve_path("/fs", "a:\\\\/x", path, sizeof path) && strcmp(path, "/fs/a/x") == 0);
+        check("tftp /P/x: uppercase drive", tftp_resolve_path("/fs", "/P/x", path, sizeof path) &&
+                                                 strcmp(path, "/fs/p/x") == 0);
+        check("tftp rejects drive without separator", !tftp_resolve_path("/fs", "c:x", path, sizeof path));
+        check("tftp rejects bare ..", !tftp_resolve_path("/fs", "a:\\..", path, sizeof path));
+        check("tftp rejects .. before a separator", !tftp_resolve_path("/fs", "..\\x", path, sizeof path));
+        check("tftp rejects ../ without a drive", !tftp_resolve_path("/fs", "../x", path, sizeof path));
+        check("tftp out buffer: room for the NUL needed", !tftp_resolve_path("/fs", "a:\\X", path, 7) &&
+                                                              tftp_resolve_path("/fs", "a:\\X", path, 8));
 
         const uint8_t nomode[] = {0, 2, 'x', 0};
         check("tftp parse missing mode", !tftp_parse_request(nomode, sizeof nomode, &op, &fn, &md));
@@ -390,6 +400,30 @@ int main(void)
         check("http negative content-length rejected", http_parse_head(b, strlen(b), &h) == -1);
         memcpy(b, "GET /\0x HTTP/1.1\r\n", 18);
         check("http NUL in head rejected", http_parse_head(b, 18, &h) == -1);
+        strcpy(b, "POST / HTTP/1.1\r\nContent-Length:  7 \t\r\n\r\n");
+        check("http content-length: surrounding blanks trimmed", http_parse_head(b, strlen(b), &h) > 0 &&
+                                                                    h.content_length == 7);
+        strcpy(b, "POST / HTTP/1.1\r\nContent-Length: \t\r\n\r\n");
+        check("http empty content-length rejected", http_parse_head(b, strlen(b), &h) == -1);
+        strcpy(b, "POST / HTTP/1.1\r\nContent-Length: 1234567890123456\r\n\r\n");
+        check("http 16-digit content-length rejected", http_parse_head(b, strlen(b), &h) == -1);
+        strcpy(b, "POST / HTTP/1.1\r\nContent-Lengthy: 5\r\n\r\n");
+        check("http header with content-length as prefix ignored", http_parse_head(b, strlen(b), &h) > 0 &&
+                                                                       h.content_length == 0);
+        strcpy(b, "POST / HTTP/1.1\r\nTransfer-Encoding: chunked, gzip\r\n\r\n");
+        check("http chunked not the last coding -> not chunked", http_parse_head(b, strlen(b), &h) > 0 && !h.chunked);
+        strcpy(b, "GET http://gate HTTP/1.1\r\n\r\n");
+        check("http absolute-form without a path rejected", http_parse_head(b, strlen(b), &h) == -1);
+        strcpy(b, "GET gate/x HTTP/1.1\r\n\r\n");
+        check("http relative target rejected", http_parse_head(b, strlen(b), &h) == -1);
+        strcpy(b, "GET  / HTTP/1.1\r\n\r\n");
+        check("http empty target rejected", http_parse_head(b, strlen(b), &h) == -1);
+        strcpy(b, " / HTTP/1.1\r\n\r\n");
+        check("http empty method rejected", http_parse_head(b, strlen(b), &h) == -1);
+        strcpy(b, "OPTIONS / HTTP/1.1\r\n\r\n");
+        check("http 7-letter method accepted", http_parse_head(b, strlen(b), &h) > 0 && strcmp(h.method, "OPTIONS") == 0);
+        strcpy(b, "PROPFIND / HTTP/1.1\r\n\r\n");
+        check("http method over 7 letters rejected", http_parse_head(b, strlen(b), &h) == -1);
 
         char out[256];
         n = http_format_head(out, sizeof out, 404, "Content-Type: text/plain\r\n", 9);

@@ -284,24 +284,28 @@ test-lua:
 	$(if $(OM),$(LUA_RUN) test_prelude.lua "$(OM)")
 
 # libFuzzer harnesses (fuzz/) for the parsers of untrusted input: HTTP head, TF-Bus stream and
-# payloads, MySensors lines / MyMessage / RS485, TFTP request / path / netascii, PKCS#7. Needs clang.
+# payloads, MySensors lines / MyMessage / RS485, TFTP request / path / netascii, PKCS#7, the UDP command
+# server on decrypted plaintext. Needs clang.
 # make fuzz [FUZZ_TIME=<seconds per harness>]; the corpus grows in $(OUT)/fuzz/corpus, seeded from
 # fuzz/seeds; a crash is saved as $(OUT)/fuzz/crash-<hash> (replay: $(OUT)/fuzz/<harness> <file>).
 FUZZ_CC ?= clang
 FUZZ_TIME ?= 30
 FUZZ_CFLAGS := -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=fuzzer,address,undefined \
                -fno-sanitize-recover=undefined -I$(PROTO)/include
-FUZZ_HARNESSES := fuzz_http_head fuzz_tfbus fuzz_mysensors fuzz_tftp fuzz_pkcs7
+FUZZ_HARNESSES := fuzz_http_head fuzz_tfbus fuzz_mysensors fuzz_tftp fuzz_pkcs7 fuzz_udp
 FUZZ_SRCS_fuzz_http_head := $(PROTO)/http_proto.c
 FUZZ_SRCS_fuzz_tfbus := $(PROTO)/tfbus_frame.c $(PROTO)/tfbus_vmod.c
 FUZZ_SRCS_fuzz_mysensors := $(PROTO)/ms_proto.c $(PROTO)/ms_rs485.c
 FUZZ_SRCS_fuzz_tftp := $(PROTO)/tftp_proto.c
 FUZZ_SRCS_fuzz_pkcs7 := $(PROTO)/clu_keys.c
+# UDP command server (main/udp_server.c, included by the harness) with the test stubs.
+FUZZ_SRCS_fuzz_udp := $(PROTO)/clu_keys.c
+FUZZ_INC_fuzz_udp := $(UDP_INC) -Wno-unused-parameter -Wno-unused-function
 
 define FUZZ_RULE
 $(OUT)/fuzz/$(1): fuzz/$(1).c fuzz/fuzz_check.h $(FUZZ_SRCS_$(1)) $(HDRS)
 	mkdir -p $(OUT)/fuzz
-	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $$@ fuzz/$(1).c $(FUZZ_SRCS_$(1))
+	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_INC_$(1)) -o $$@ fuzz/$(1).c $(FUZZ_SRCS_$(1))
 endef
 $(foreach harness,$(FUZZ_HARNESSES),$(eval $(call FUZZ_RULE,$(harness))))
 

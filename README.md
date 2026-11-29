@@ -709,7 +709,7 @@ make -C test/host fuzz                            # libFuzzer (clang) na parsera
 |---|---|
 | `test_proto` | ramkowanie TF-Bus, wyprowadzanie kluczy, TFTP, nagłówek żądania HTTP |
 | `test_proto_props` | kodeki `clu_proto` na generowanych danych (stałe ziarno): kodowanie → dekodowanie daje wejście, strumienie TF-Bus / RS485 dzielone w losowych miejscach i z szumem dają te same ramki, ścieżki TFTP zawsze w `/fs/<dysk>/` |
-| `fuzz/` (`make fuzz`) | harnessy libFuzzer: nagłówek HTTP, strumień i payloady TF-Bus, MySensors (linie, MyMessage, RS485), żądania / ścieżki / netascii TFTP, PKCS#7; ziarna w `fuzz/seeds`, crash w `out/fuzz/crash-*` |
+| `fuzz/` (`make fuzz`) | harnessy libFuzzer: nagłówek HTTP, strumień i payloady TF-Bus, MySensors (linie, MyMessage, RS485), żądania / ścieżki / netascii TFTP, PKCS#7, serwer UDP (`fuzz_udp`: pętla odbioru i `dispatch()` na odszyfrowanym tekście, odpowiedzi zdalnych CLU; reguły bezpieczeństwa jako niezmienniki: odpowiedź tylko na ramkę żądania, poza oknem konfiguracji bez zmiany klucza / IP / TFTP i bez kluczy temp / PIN, klucz broadcast bez resetu i skryptów); ziarna w `fuzz/seeds`, crash w `out/fuzz/crash-*` |
 | `test_crypto` | AES i klucze vs. wektory z opengr8on-node |
 | `test_drivers` | sekwencje sterowników bajt po bajcie vs. przechwyt prawdziwej CLU |
 | `test_master` | master magistrali na symulowanej magistrali (adresowanie, discovery, odpytywanie) |

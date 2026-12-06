@@ -361,7 +361,7 @@ __cron = cron
 -- cron.next cached per wall-clock minute (features polled by clientReport every loop).
 local function next_cached(object, key, fn)
   local minute = os.time() // 60
-  local cache = object._nc
+  local cache = object._nc ---@type table<string, any>?
   if not cache or cache.m ~= minute then cache = { m = minute }; object._nc = cache end
   if cache[key] == nil then cache[key] = { fn() } end
   return cache[key][1]

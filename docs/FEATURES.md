@@ -205,6 +205,7 @@ Szczegóły: [Lua i obiekty](../README.md#lua-i-obiekty).
 - Limit sterty Lua (`CLU_LUA_MEM_LIMIT_KB`), rezerwa wewnętrznej pamięci RAM dla systemu, limit czasu
   `req:` 2,5 s.
 - Opcjonalna prekompilacja wbudowanych bibliotek Lua do kodu bajtowego (bytecode).
+- Definicje LuaLS API skryptów (`luals/library`), zob. [LUALS.md](LUALS.md).
 
 ## Magistrala TF-Bus
 
@@ -266,3 +267,4 @@ Szczegóły: [Testy](../README.md#testy).
 - Testy emulatora (prawdziwy obraz ESP32-S3 w `esp-emu`): start, HTTP, UDP, TF-Bus, watchdog.
 - Testy JS flashera (obraz ustawień, OTA).
 - Pomiar pokrycia C i Lua.
+- Statyczne sprawdzanie Lua (LuaLS, `make -C test/host luals`).

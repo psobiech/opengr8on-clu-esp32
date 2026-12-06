@@ -30,6 +30,7 @@ do
   debug = { traceback = traceback }
   package.loaded.debug = debug
   -- require: Lua files as text only; no C modules (no dynamic loader on the CLU anyway).
+  ---@diagnostic disable-next-line: deprecated -- package.loaders: Lua 5.1 name
   local searchers = package.searchers or package.loaders
   local preload = searchers[1]
   local function lua_text_searcher(name)
@@ -60,7 +61,8 @@ OBJECT = {}
 OBJECT.__index = OBJECT
 OBJECT.__name = "OBJECT"
 
-function OBJECT:new(class, first, second, third)
+---@param ... any GATE:new(5000, ...) passes two more (ignored)
+function OBJECT:new(class, first, second, third, ...)
   local gate_mask, gate_gw
   if class == 5000 then
     -- The local GATE: OM passes the project netmask / gateway instead of a name. Served like a

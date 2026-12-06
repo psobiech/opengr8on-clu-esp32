@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime.version": "Lua 5.3",
+  "workspace.library": [
+    "luals/firmware"
+  ],
+  "workspace.ignoreDir": [
+    ".git",
+    "build",
+    "managed_components",
+    "components/lua",
+    "test/host/out",
+    "web/node_modules",
+    "luals/library",
+    "test/luals"
+  ],
+  "workspace.checkThirdParty": false,
+  "diagnostics.disable": [
+    "lowercase-global",
+    "need-check-nil"
+  ]
+}

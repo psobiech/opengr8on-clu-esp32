@@ -283,6 +283,16 @@ test-lua:
 	$(LUA_RUN) test_http.lua
 	$(if $(OM),$(LUA_RUN) test_prelude.lua "$(OM)")
 
+# LuaLS static check (lua-language-server on PATH): the firmware's Lua and these tests with the
+# repository's .luarc.json, then test/luals/user.lua (a USER.LUA) against luals/library alone.
+# Fails on any warning; the report goes to stdout, logs to $(OUT)/luals.
+LUALS ?= lua-language-server
+.PHONY: luals
+luals:
+	mkdir -p $(OUT)/luals
+	cd ../.. && $(LUALS) --check=. --checklevel=Warning --logpath=$(abspath $(OUT))/luals/firmware
+	cd ../.. && $(LUALS) --check=test/luals --checklevel=Warning --logpath=$(abspath $(OUT))/luals/user
+
 # libFuzzer harnesses (fuzz/) for the parsers of untrusted input: HTTP head, TF-Bus stream and
 # payloads, MySensors lines / MyMessage / RS485, TFTP request / path / netascii, PKCS#7, the UDP command
 # server on decrypted plaintext. Needs clang.

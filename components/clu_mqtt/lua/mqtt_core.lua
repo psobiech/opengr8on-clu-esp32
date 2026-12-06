@@ -530,6 +530,7 @@ end
 -- Events: OBJECT._fire is the one path every Grenton event takes (driver events via __fire and
 -- virtual objects calling o:_fire), so wrap it.
 local orig_fire = OBJECT._fire
+---@diagnostic disable-next-line: duplicate-set-field -- wraps prelude.lua's
 function OBJECT:_fire(event_index)
   orig_fire(self, event_index)
   if not connected then return end
@@ -654,6 +655,7 @@ local function on_message(topic, payload)
     if command_handler then break end
   end
   if not command_handler then return end
+  ---@cast entity table<string, any> found with command_handler
   payload = payload:match("^%s*(.-)%s*$")
   if not entity.raw then payload = payload:upper() end -- raw: JSON commands (lights)
   local succeeded, call_error = pcall(command_handler, payload)

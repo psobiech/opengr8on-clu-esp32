@@ -1,5 +1,7 @@
 -- Host test for components/clu_lua/prelude.lua with a Lua stub of the C __clu table.
 -- Usage: lua5.3 test_prelude.lua [om.lua path]   (default: fixtures/om.lua)
+-- Stubs replace library functions and the sandbox checks pass wrong types on purpose:
+---@diagnostic disable: duplicate-set-field, param-type-mismatch, cast-local-type
 local here = arg[0]:match("(.*/)") or "./"
 local om_path = arg[1] or (here .. "fixtures/om.lua")
 

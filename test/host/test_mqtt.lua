@@ -1,5 +1,6 @@
 -- Host test for components/clu_mqtt/mqtt.lua (HA discovery, state, commands) with a Lua stub of
 -- the C __clu table. Usage: lua5.3 test_mqtt.lua
+---@diagnostic disable: duplicate-set-field -- stubs replace object methods
 local here = arg[0]:match("(.*/)") or "./"
 local print = print
 local failures = 0

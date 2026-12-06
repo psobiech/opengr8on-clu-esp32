@@ -361,6 +361,7 @@ Punkt odniesienia: CLU_ZWAVE_2 z firmware 5.15.24 (build 2635; raportowane fwApi
 - **Surowe API obiektów przez MQTT** (opcjonalne) — get/set dowolnej cechy, wywołanie dowolnej
   metody.
 - **`MQTT.*` w USER.LUA** — własne mapowania encji, ukrywanie, publikowanie dowolnych tematów.
+- **Definicje LuaLS** API skryptów (podpowiedzi w edytorze), zob. [LUALS.md](docs/LUALS.md).
 - **MySensors zamiast TF-Bus** (opcja kompilacji), zob. [MYSENSORS.md](docs/MYSENSORS.md).
 - **Emulacja GATE HTTP** (HttpRequest / HttpListener) zamiast CLU, zob. [GATE_HTTP.md](docs/GATE_HTTP.md).
 - **Bez chmury Grentona** — OM nie rejestruje CLU w chmurze (zob. niżej).
@@ -698,6 +699,7 @@ Wymagania: `gcc`/`clang`, `make`, interpreter `lua5.3` (i `lua5.5` dla testów 5
 make -C test/host test                            # wszystko poniżej
 make -C test/host test-lua OM="/path/to/OM.LUA"   # dodatkowo wczytaj prawdziwy OM.LUA przez prelude
 make -C test/host LUA=5.5 clean test              # to samo na Lua 5.5
+make -C test/host luals                           # LuaLS, zob. docs/LUALS.md
 make -C test/host LUA_FLOAT=0 clean test           # kontrolnie z liczbami Lua typu double
 make -C test/host LUA32=1 clean test               # tryb Lua 32-bit: int32 + float
 make -C test/host LUA=5.5 LUA32=1 clean test      # tryb 32-bit także na Lua 5.5

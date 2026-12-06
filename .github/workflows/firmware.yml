@@ -164,6 +164,25 @@ jobs:
       - name: Tests
         run: make -C test/host test LUA="${{ matrix.lua }}" LUA32="${{ matrix.lua32 }}"
 
+  # LuaLS static check of the firmware's Lua and of the script API definitions (luals/).
+  luals:
+    name: LuaLS check
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-26.04
+    env:
+      LUALS_VERSION: 3.19.2
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install lua-language-server
+        run: |
+          mkdir -p "$RUNNER_TEMP/luals"
+          curl -fsSL "https://github.com/LuaLS/lua-language-server/releases/download/${LUALS_VERSION}/lua-language-server-${LUALS_VERSION}-linux-x64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/luals"
+
+      - name: Check
+        run: make -C test/host luals LUALS="$RUNNER_TEMP/luals/bin/lua-language-server"
+
   # libFuzzer on the parsers of untrusted input (test/host/fuzz), a fixed time per harness.
   fuzz:
     name: Fuzzing (parsers of network / bus input)

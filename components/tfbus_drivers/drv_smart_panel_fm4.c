@@ -64,6 +64,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "lauxlib.h"
+#include "sdkconfig.h"
 #include "tfbus_drivers.h"
 #include "tfbus_master.h"
 
@@ -88,6 +89,16 @@ enum { LED_OK = 0x00, LED_ERROR = 0x01, LED_ON = 0x02, LED_OFF = 0x04, LED_RED_O
 #define BUTTON_ICON_LEN 15 /**< PANEL_BUTTON IconA / IconB file name (interface range 0-9), as the Label. */
 /** @brief PANEL_BUTTON IconA / IconB -> DISPLAY_BLOCK sub-type. */
 static const uint8_t k_button_icon_sub[2] = {0x00, 0x01};
+#ifndef CONFIG_CLU_TFBUS_SMART_PANEL_MULTI_PRESS
+#define CONFIG_CLU_TFBUS_SMART_PANEL_MULTI_PRESS -1 /* no TF-Bus wire (no menuconfig choice) */
+#endif
+/** @brief Monostable buttons of one page held at once that count as a palm; -1 = off. */
+#define MULTI_PRESS_MIN CONFIG_CLU_TFBUS_SMART_PANEL_MULTI_PRESS
+#ifdef CONFIG_CLU_TFBUS_SMART_PANEL_PALM_BUTTON1
+#define PALM_TO_BUTTON1 CONFIG_CLU_TFBUS_SMART_PANEL_PALM_BUTTON1 /**< A palm on any page reports button 1. */
+#else
+#define PALM_TO_BUTTON1 0 /**< A palm reports the first button of its page. */
+#endif
 #define PAGE_TEXT_LEN 18 /**< 0x31 payload 22 = cmd 0x12, page, field, slot + text. */
 /** @brief PANEL_PAGE header fields (0x31 0x12 [p, field, slot]). */
 enum { PAGE_FIELD_TYPE = 0x00, PAGE_FIELD_NAME = 0x01, PAGE_FIELD_OBJECT_ID = 0x03, PAGE_FIELD_OBJECT_NAME = 0x04,
@@ -139,6 +150,8 @@ typedef struct {
     char btn[BTN][24];
     char panel_name[24];           // PANEL object (empty = not declared)
     uint16_t btn_value;            // Value bits as last reported by the panel
+    uint16_t touched;              // button bits as reported, before the multi-press filter
+    uint8_t multi_press_pages;     // bit per page: a multi-press is held there (first button reported only)
     uint8_t mode[BTN];             // PANEL_BUTTON Mode (feature 1)
     uint16_t hold_delay[BTN];      // ms (feature 2)
     uint16_t hold_interval[BTN];   // ms (feature 3)
@@ -674,6 +687,7 @@ static int io_execute(tfbus_module_t *module, lua_State *L, int obj, int cls, in
     return 0;
 }
 
+static void multi_press_filter(sp4_t *panel_state, uint16_t *changed, uint16_t *values);
 static void button_edges(sp4_t *panel_state, uint16_t changed, uint16_t values, int64_t now);
 static void button_holds(sp4_t *panel_state, int64_t now);
 static void ext_events(const sp4_t *panel_state, const uint8_t *status_payload);
@@ -694,12 +708,19 @@ static void on_status(tfbus_module_t *module, const uint8_t *status_payload, siz
     } else if (len == SENSOR_FRAME_LEN) {
         uint16_t changed = (uint16_t)(status_payload[0] | status_payload[1] << 8);
         uint16_t values = (uint16_t)(status_payload[2] | status_payload[3] << 8);
+        bool multi_press_held = panel_state->multi_press_pages != 0; // its release frame counts too
+        if (MULTI_PRESS_MIN > 0) {
+            multi_press_filter(panel_state, &changed, &values);
+        }
+        multi_press_held = multi_press_held || panel_state->multi_press_pages != 0;
         button_edges(panel_state, changed, values, now);
         int16_t temperature_deci = (int16_t)(status_payload[4] | status_payload[5] << 8);
         panel_sensor_update(&panel_state->temp, temperature_deci * 10);
         uint16_t light_deci = (uint16_t)(status_payload[6] | status_payload[7] << 8);
         panel_sensor_update(&panel_state->light, light_deci * 10);
-        ext_events(panel_state, status_payload);
+        if (!multi_press_held) {
+            ext_events(panel_state, status_payload); // a palm is no gesture / proximity
+        }
     } else {
         tfbus_tlv_t status_records[4];
         int status_record_count = tfbus_parse_tlv(status_payload, len, status_records, 4);
@@ -729,6 +750,59 @@ static void ext_events(const sp4_t *panel_state, const uint8_t *status_payload)
             clu_lua_post_event(panel_state->panel_name, k_ext_events[i].event);
         }
     }
+}
+
+/**
+ * @brief Several buttons of one page held at once (a palm on the panel) -> only one button is
+ *        reported pressed: the page's first (slot 1, upper left), or button 1 with PALM_TO_BUTTON1.
+ *
+ * Only monostable buttons count and are rewritten. Once MULTI_PRESS_MIN of a page's buttons are
+ * held, the page's buttons are reported released and the target button pressed, until all of them
+ * are released; then the target is released (OnClick / OnShortPress / OnLongPress by the time since
+ * the multi-press began, or since its own press if it was touched first). Another button already
+ * reported pressed gets OnSwitchOff without a click / hold event. PANEL gesture / proximity events
+ * of the frames from the multi-press to its release are dropped (on_status).
+ */
+static void multi_press_filter(sp4_t *panel_state, uint16_t *changed, uint16_t *values)
+{
+    panel_state->touched = (uint16_t)((panel_state->touched & ~*changed) | (*values & *changed));
+    uint16_t monostable = 0;
+    for (int b = 0; b < BTN; b++) {
+        if (panel_state->mode[b] == MODE_MONOSTABLE) {
+            monostable |= (uint16_t)(1u << b);
+        }
+    }
+    uint16_t palm_page_buttons = 0; // buttons of the pages under a palm: reported released
+    uint16_t palm_controlled = 0;   // those and the targets: their values rewritten below
+    uint16_t palm_targets = 0;      // reported pressed
+    for (int page_index = 0; page_index < PAGES; page_index++) {
+        uint8_t page_bit = (uint8_t)(1u << page_index);
+        uint16_t page_buttons = (uint16_t)((((1u << SLOTS) - 1) << (page_index * SLOTS)) & monostable);
+        uint16_t target_button = (uint16_t)((1u << (PALM_TO_BUTTON1 ? 0 : page_index * SLOTS)) & monostable);
+        uint16_t page_touched = panel_state->touched & page_buttons;
+        if (!(panel_state->multi_press_pages & page_bit) && __builtin_popcount(page_touched) >= MULTI_PRESS_MIN) {
+            panel_state->multi_press_pages |= page_bit;
+            for (int b = page_index * SLOTS; b < (page_index + 1) * SLOTS; b++) {
+                if ((page_buttons & ~target_button) & (1u << b)) {
+                    panel_state->pressed_at[b] = 0; // released below without a click / hold
+                }
+            }
+        }
+        if (!(panel_state->multi_press_pages & page_bit)) {
+            continue;
+        }
+        if (page_touched) {
+            palm_targets |= target_button;
+        } else {
+            panel_state->multi_press_pages &= (uint8_t)~page_bit; // released: the target too
+        }
+        palm_page_buttons |= page_buttons;
+        palm_controlled |= page_buttons | target_button;
+    }
+    // a target outside the palm's pages (button 1 under a palm on page 2..4) keeps its own touch
+    uint16_t own_touch = panel_state->touched & palm_controlled & ~palm_page_buttons;
+    *changed |= palm_controlled;
+    *values = (uint16_t)((*values & ~palm_controlled) | own_touch | palm_targets);
 }
 
 /**

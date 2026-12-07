@@ -35,6 +35,10 @@ Szczegóły: [Moduły TF-Bus](../README.md#moduły-tf-bus), [TFBUS.md](TFBUS.md)
   monostabilny / bistabilny / zablokowany), PANEL (gesty i ich ikony, zbliżenie, rysowanie
   PrintText / PrintFloat / DrawLine / DrawPoint / DrawBox / DrawIcon, strony SetPageNr / Next /
   Prev, Beep, włączenie / wyłączenie ekranu), 4× PANEL_PAGE, PANELSENSTEMP, PANELSENSLIGHT.
+  Dotknięcie dłonią (domyślnie 3+ przyciski monostabilne strony naraz; w menuconfig 4 / 3 / 2 /
+  wyłączone, `CLU_TFBUS_SMART_PANEL_PALM`) zgłasza tylko przycisk 1 (domyślnie z każdej strony;
+  `CLU_TFBUS_SMART_PANEL_PALM_BUTTON1` wyłączone: pierwszy przycisk swojej strony, lewy górny),
+  bez gestów / zbliżenia PANEL do puszczenia.
 - **DIMMER_MOSFET_DIN** (0x1a): DIMM: SetValue / Switch* / Hold z rampą, StartLevel,
   DistributedLogicGroup, Min / MaxValue.
 - **LED_RGBW_DIN** (0x18): LEDRGB (kolor RGBW, korekcje Red / Green / Blue, rampa, Hold*),

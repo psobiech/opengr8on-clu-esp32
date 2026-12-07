@@ -44,9 +44,9 @@ $(LUALIB): $(LUA_SRCS)
 	cd $(OUT)/lua && $(CC) -std=gnu99 -O1 -g $(SAN) $(LUA_DEFS) -DLUA_USE_LINUX -c $(abspath $(LUA_SRCS))
 	ar rcs $@ $(OUT)/lua/*.o && rm -rf $(OUT)/lua
 
-$(OUT)/test_drivers: test_drivers.c $(DRV_SRCS) $(PROTO)/tfbus_frame.c $(LUALIB) $(STUBS) $(HDRS)
+$(OUT)/test_drivers: test_drivers.c drv_host.h $(DRV_SRCS) $(PROTO)/tfbus_frame.c $(LUALIB) $(STUBS) $(HDRS)
 	$(TCC) -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter $(OPT) -g $(SAN) \
-	    $(LUA_DEFS) $(DRV_INC) -o $@ test_drivers.c $(DRV_SRCS) $(PROTO)/tfbus_frame.c $(LUALIB) -lm -ldl
+	    $(LUA_DEFS) $(DRV_INC) -include drv_host.h -o $@ test_drivers.c $(DRV_SRCS) $(PROTO)/tfbus_frame.c $(LUALIB) -lm -ldl
 
 MASTER_INC := -Istubs -I$(COMP)/clu_proto/include -I$(LUA_DIR) -I$(COMP)/clu_lua/include \
               -I$(COMP)/tfbus_master/include -I$(COMP)/tfbus_uart/include

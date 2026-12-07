@@ -117,6 +117,8 @@ static void check_posts(const char *name, const char *want)
 
 // ---------------------------------------------------------------- stubs: esp_timer
 static int64_t s_now_us;
+int s_palm_min_buttons = 3;     // drv_host.h: CONFIG_CLU_TFBUS_SMART_PANEL_MULTI_PRESS
+bool s_palm_to_button1 = false; // drv_host.h: CONFIG_CLU_TFBUS_SMART_PANEL_PALM_BUTTON1
 int64_t esp_timer_get_time(void) { return s_now_us; }
 // Timers are recorded and fired explicitly by the test (timers_advance).
 struct esp_timer {
@@ -704,6 +706,118 @@ int main(void)
         posts_reset();
         status(m, "03 06 01 01 00 07 02 10 d7 00 08 02 10 12 00"); // touch-panel style event record
         check_posts("SMART_PANEL TLV button event record: ignored", "");
+
+        // CLU_TFBUS_SMART_PANEL_MULTI_PRESS 3 (stub): 3+ monostable buttons of a page held -> only its first
+        // button (page 2: buttons 4..7, bits 0x00f0). Own module: buttons of the test above stay apart.
+        {
+            tfbus_module_t *palm_panel = module(&tfbus_drv_smart_panel_fm4, 0x1e);
+            static const char *names[] = {"P4", "P5", "P6", "P7"};
+            for (int i = 0; i < 4; i++) {
+                palm_panel->drv->io_new(palm_panel, 30, 4 + i, names[i]);
+            }
+            posts_reset();
+            status(palm_panel, "f0 00 f0 00 00 00 00 00 00 00 00 00 00");
+            s_now_us += 200000;
+            status(palm_panel, "f0 00 00 00 00 00 00 00 00 00 00 00 00");
+            check_posts("SMART_PANEL 4 buttons at once -> first button of the page clicked",
+                        "P4[0]=1 P4!0 P4!1 P4[0]=0 P4!0 P4!2 P4!6 ");
+            posts_reset();
+            status(palm_panel, "20 00 20 00 00 00 00 00 00 00 00 00 00"); // P5 first
+            status(palm_panel, "d0 00 d0 00 00 00 00 00 00 00 00 00 00"); // then P4, P6, P7
+            status(palm_panel, "30 00 00 00 00 00 00 00 00 00 00 00 00"); // P4, P5 up, P6 P7 held
+            s_now_us += 200000;
+            status(palm_panel, "c0 00 00 00 00 00 00 00 00 00 00 00 00");
+            check_posts("SMART_PANEL multi-press after one button: it is released without a click",
+                        "P5[0]=1 P5!0 P5!1 P4[0]=1 P4!0 P4!1 P5[0]=0 P5!0 P5!2 P4[0]=0 P4!0 P4!2 P4!6 ");
+            posts_reset();
+            status(palm_panel, "60 00 60 00 00 00 00 00 00 00 00 00 00");
+            status(palm_panel, "60 00 00 00 00 00 00 00 00 00 00 00 00");
+            check_posts("SMART_PANEL 2 buttons at once: both reported",
+                        "P5[0]=1 P5!0 P5!1 P6[0]=1 P6!0 P6!1 P5[0]=0 P5!0 P5!2 P5!6 P6[0]=0 P6!0 P6!2 P6!6 ");
+            posts_reset();
+            status(palm_panel, "e0 00 e0 00 00 00 00 00 00 00 00 00 00"); // P5, P6, P7: P4 reported
+            s_now_us += 1000000;
+            status(palm_panel, ""); // bare ACK: HoldDelay (1000 ms) reached
+            s_now_us += 100000;
+            status(palm_panel, ""); // HoldInterval (100 ms)
+            s_now_us += 100000;
+            status(palm_panel, "e0 00 00 00 00 00 00 00 00 00 00 00 00"); // 1.2 s
+            check_posts("SMART_PANEL multi-press held: OnHold / OnShortPress on the first button only",
+                        "P4[0]=1 P4!0 P4!1 P4!5 P4!5 P4[0]=0 P4!0 P4!2 P4!3 ");
+            palm_panel->drv->io_new(palm_panel, 29, 0, "PALMPAN");
+            posts_reset();
+            status(palm_panel, "e0 00 e0 00 00 00 00 00 00 00 01 00 00"); // multi-press + proximity
+            status(palm_panel, "00 00 00 00 00 00 00 00 00 00 08 00 00"); // held, gesture left
+            status(palm_panel, "e0 00 00 00 00 00 00 00 00 00 02 00 00"); // release + gesture up
+            status(palm_panel, "00 00 00 00 00 00 00 00 00 00 01 00 00"); // proximity after it
+            check_posts("SMART_PANEL multi-press: PANEL gesture / proximity dropped until its release",
+                        "P4[0]=1 P4!0 P4!1 P4[0]=0 P4!0 P4!2 P4!6 PALMPAN!4 ");
+            lua_set(palm_panel, 30, 6, 1, 1); // P6 Mode bistable: not counted
+            posts_reset();
+            status(palm_panel, "70 00 70 00 00 00 00 00 00 00 00 00 00");
+            check_posts("SMART_PANEL 2 monostable + 1 bistable at once: all reported",
+                        "P4[0]=1 P4!0 P4!1 P5[0]=1 P5!0 P5!1 P6[0]=1 P6!0 P6!1 ");
+        }
+
+        // Palm thresholds 2 / 4 / -1 and PALM_BUTTON1 (button 1 for a palm on any page)
+        {
+            tfbus_module_t *palm_panel = module(&tfbus_drv_smart_panel_fm4, 0x1d);
+            static const char *names[] = {"Q0", "Q4", "Q5", "Q6", "Q7"};
+            static const int channels[] = {0, 4, 5, 6, 7};
+            for (int i = 0; i < 5; i++) {
+                palm_panel->drv->io_new(palm_panel, 30, channels[i], names[i]);
+            }
+            static const char *two_down = "30 00 30 00 00 00 00 00 00 00 00 00 00";  // Q4, Q5
+            static const char *two_up = "30 00 00 00 00 00 00 00 00 00 00 00 00";
+            static const char *three_down = "70 00 70 00 00 00 00 00 00 00 00 00 00"; // Q4, Q5, Q6
+            static const char *three_up = "70 00 00 00 00 00 00 00 00 00 00 00 00";
+            static const char *four_down = "f0 00 f0 00 00 00 00 00 00 00 00 00 00";
+            static const char *four_up = "f0 00 00 00 00 00 00 00 00 00 00 00 00";
+
+            s_palm_min_buttons = 2;
+            posts_reset();
+            status(palm_panel, two_down);
+            status(palm_panel, two_up);
+            check_posts("SMART_PANEL palm threshold 2: 2 buttons -> first of the page",
+                        "Q4[0]=1 Q4!0 Q4!1 Q4[0]=0 Q4!0 Q4!2 Q4!6 ");
+
+            s_palm_min_buttons = 4;
+            posts_reset();
+            status(palm_panel, three_down);
+            status(palm_panel, three_up);
+            check_posts("SMART_PANEL palm threshold 4: 3 buttons all reported",
+                        "Q4[0]=1 Q4!0 Q4!1 Q5[0]=1 Q5!0 Q5!1 Q6[0]=1 Q6!0 Q6!1 "
+                        "Q4[0]=0 Q4!0 Q4!2 Q4!6 Q5[0]=0 Q5!0 Q5!2 Q5!6 Q6[0]=0 Q6!0 Q6!2 Q6!6 ");
+            posts_reset();
+            status(palm_panel, four_down);
+            status(palm_panel, four_up);
+            check_posts("SMART_PANEL palm threshold 4: 4 buttons -> first of the page",
+                        "Q4[0]=1 Q4!0 Q4!1 Q4[0]=0 Q4!0 Q4!2 Q4!6 ");
+
+            s_palm_min_buttons = -1;
+            posts_reset();
+            status(palm_panel, two_down);
+            status(palm_panel, two_up);
+            check_posts("SMART_PANEL palm off: every button reported",
+                        "Q4[0]=1 Q4!0 Q4!1 Q5[0]=1 Q5!0 Q5!1 Q4[0]=0 Q4!0 Q4!2 Q4!6 Q5[0]=0 Q5!0 Q5!2 Q5!6 ");
+
+            s_palm_min_buttons = 3;
+            s_palm_to_button1 = true;
+            posts_reset();
+            status(palm_panel, four_down); // palm on page 2
+            status(palm_panel, four_up);
+            check_posts("SMART_PANEL PALM_BUTTON1: palm on page 2 -> button 1",
+                        "Q0[0]=1 Q0!0 Q0!1 Q0[0]=0 Q0!0 Q0!2 Q0!6 ");
+            posts_reset();
+            status(palm_panel, "01 00 01 00 00 00 00 00 00 00 00 00 00"); // button 1 touched itself
+            status(palm_panel, four_down);
+            status(palm_panel, four_up);     // palm gone, button 1 still held
+            s_now_us += 200000;
+            status(palm_panel, "01 00 00 00 00 00 00 00 00 00 00 00 00");
+            check_posts("SMART_PANEL PALM_BUTTON1: button 1 held through a palm on page 2: one press",
+                        "Q0[0]=1 Q0!0 Q0!1 Q0[0]=0 Q0!0 Q0!2 Q0!6 ");
+            s_palm_to_button1 = false;
+        }
 
         // ext byte (10), frames of a real panel; events as the real CLU fired them. The frames
         // above already carried 23.0 C: PT gets it when declared, the same first frame posts nothing.

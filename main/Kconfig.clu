@@ -510,6 +510,47 @@ menu "RS485 bus (TF-Bus / MySensors)"
             conditions (RX held low: A/B shorted or swapped) from the UART driver's event queue;
             reported in sys_info (tfbus_rx_overflows, tfbus_rx_frame_errors, tfbus_rx_breaks).
 
+    choice CLU_TFBUS_SMART_PANEL_PALM
+        prompt "SMART_PANEL palm: buttons of a page pressed at once -> only its first button"
+        depends on CLU_TFBUS
+        default CLU_TFBUS_SMART_PANEL_PALM_3
+        help
+            A palm on a SMART_PANEL_FM_4 touches several buttons of the shown page at once. While
+            at least this many monostable buttons of one page are held, only the page's first
+            button (slot 1, upper left) is reported pressed; the others stay released until all
+            are let go. A button reported pressed just before gets OnSwitchOff without OnClick.
+            PANEL gesture / proximity events are dropped from the multi-press to its release.
+            Bistable / locked buttons are not counted.
+
+        config CLU_TFBUS_SMART_PANEL_PALM_4
+            bool "All 4 buttons"
+        config CLU_TFBUS_SMART_PANEL_PALM_3
+            bool "3 or more buttons"
+        config CLU_TFBUS_SMART_PANEL_PALM_2
+            bool "2 or more buttons"
+        config CLU_TFBUS_SMART_PANEL_PALM_OFF
+            bool "Disabled"
+    endchoice
+
+    config CLU_TFBUS_SMART_PANEL_MULTI_PRESS
+        int
+        depends on CLU_TFBUS
+        default 4 if CLU_TFBUS_SMART_PANEL_PALM_4
+        default 3 if CLU_TFBUS_SMART_PANEL_PALM_3
+        default 2 if CLU_TFBUS_SMART_PANEL_PALM_2
+        default -1
+        help
+            Monostable buttons of one page held at once that count as a palm; -1 = off.
+
+    config CLU_TFBUS_SMART_PANEL_PALM_BUTTON1
+        bool "SMART_PANEL palm on any page -> button 1"
+        depends on CLU_TFBUS && !CLU_TFBUS_SMART_PANEL_PALM_OFF
+        default y
+        help
+            A palm on any page reports PANEL_BUTTON 1 (page 1, upper left), so one script handles a
+            palm everywhere. Off: a palm reports the first button of its own page (5, 9, 13 on
+            pages 2-4).
+
     if CLU_TFBUS || CLU_MYSENSORS
 
         config CLU_RS485_UART

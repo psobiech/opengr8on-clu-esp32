@@ -16,6 +16,8 @@ check("release MySensors OTA image, prerelease tag",
     { device: "kincony-f8", type: "clu", bus: "mysensors", memory: "N16R8", version: "v0.2.0-alpha", ota: true }));
 check("release GATE image: no bus", same(parseImageName("opengr8on-custom-esp32s3-gate-N8R8-v0.1.0.bin"),
   { device: "custom-esp32s3", type: "gate", bus: null, memory: "N8R8", version: "v0.1.0", ota: false }));
+check("release GATE image of a named board", same(parseImageName("opengr8on-waveshare-esp32-s3-eth-gate-N16R8-v0.1.0-ota.bin"),
+  { device: "waveshare-esp32-s3-eth", type: "gate", bus: null, memory: "N16R8", version: "v0.1.0", ota: true }));
 check("device name containing gate", same(parseImageName("opengr8on-grenton-gate-clu-tfbus-N4R8-v1.bin"),
   { device: "grenton-gate", type: "clu", bus: "tfbus", memory: "N4R8", version: "v1", ota: false }));
 check("CI artifact: -full, no version", same(parseImageName("opengr8on-kincony-kc868-a8v3-clu-tfbus-N16R8-full.bin"),

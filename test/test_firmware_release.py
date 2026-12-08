@@ -37,7 +37,8 @@ class FirmwareReleaseTests(unittest.TestCase):
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             assets = work / "assets"
             expected = {}
-            for name in ("custom-esp32s3-gate-N16R8", "custom-esp32s3-gate-N8R8"):
+            for name in ("custom-esp32s3-gate-N16R8", "custom-esp32s3-gate-N8R8",
+                         "waveshare-esp32-s3-eth-gate-N16R8"):
                 expected[f"opengr8on-{name}-v-test.bin"] = f"{name}:full"
                 expected[f"opengr8on-{name}-v-test-ota.bin"] = f"{name}:ota"
                 expected[f"opengr8on-{name}-v-test.zip"] = {f"firmware/opengr8on-{name}-full.bin": f"{name}:full"}

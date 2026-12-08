@@ -89,7 +89,8 @@ Szczegóły: [GATE_HTTP.md](GATE_HTTP.md).
 - **HttpListener** (klasa 120): serwer HTTP (domyślnie port 80), odpowiedź ze skryptu
   (`SendResponse`), limit czasu → 504.
 - Typy treści jak w prawdziwym GATE; skrypty z instrukcji GATE HTTP działają bez zmian.
-- Osobne obrazy dla ESP32-S3 16 MB i 8 MB flash (N8R8).
+- Osobne obrazy dla ESP32-S3 16 MB i 8 MB flash (N8R8) oraz obraz z Ethernetem dla
+  [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md).
 
 ## MQTT / Home Assistant
 
@@ -258,6 +259,8 @@ Szczegóły: [DEVICES.md](DEVICES.md).
   1-Wire, RTC, OLED.
 - [KinCony KC868-A8v3](devices/kincony-kc868-a8v3.md): Ethernet W5500, 8 przekaźników + 8 wejść,
   RTC.
+- [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md): Ethernet W5500
+  (opcjonalnie PoE), GATE HTTP.
 - [Grenton GATE](devices/grenton-gate.md): ESP32-WROVER-B, Ethernet LAN8720A.
 - [Inne płytki ESP32-S3](devices/other-esp32-s3.md) z PSRAM i własnym transceiverem RS485.
 

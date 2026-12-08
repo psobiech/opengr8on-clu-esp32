@@ -7,6 +7,7 @@ Budowanie i opcje menuconfig: [README](../README.md).
 - [Inne płytki ESP32-S3](devices/other-esp32-s3.md) — własny transceiver RS485
 - [KinCony F8](devices/kincony-f8.md) — ESP32-S3, W5500, 8 przekaźników / 8 wejść
 - [KinCony KC868-A8v3](devices/kincony-kc868-a8v3.md) — ESP32-S3, W5500, 8 przekaźników / 8 wejść
+- [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md) — ESP32-S3, W5500 (opcjonalnie PoE), GATE HTTP
 - [Grenton GATE](devices/grenton-gate.md) — ESP32-WROVER-B, Ethernet LAN8720A
 
 ## Wymagania pamięci
@@ -31,6 +32,7 @@ Building and menuconfig options: [README](../README.md).
 - [Other ESP32-S3 boards](devices/other-esp32-s3.md) — custom RS485 transceiver
 - [KinCony F8](devices/kincony-f8.md) — ESP32-S3, W5500, 8 relays / 8 inputs
 - [KinCony KC868-A8v3](devices/kincony-kc868-a8v3.md) — ESP32-S3, W5500, 8 relays / 8 inputs
+- [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md) — ESP32-S3, W5500 (optional PoE), GATE HTTP
 - [Grenton GATE](devices/grenton-gate.md) — ESP32-WROVER-B, LAN8720A Ethernet
 
 ## Memory requirements

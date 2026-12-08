@@ -109,6 +109,23 @@
             }
         },
         {
+            "name": "s3-eth",
+            "displayName": "GATE HTTP on Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH (W5500)",
+            "binaryDir": "build/s3-eth",
+            "cacheVariables": {
+                "IDF_TARGET": "esp32s3",
+                "SDKCONFIG": "${sourceDir}/build/s3-eth/sdkconfig",
+                "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.gate-http;${sourceDir}/configs/sdkconfig.defaults.s3-eth"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "waveshare-esp32-s3-eth",
+                    "type": "gate",
+                    "memory": "N16R8"
+                }
+            }
+        },
+        {
             "name": "gate-http-low-memory",
             "displayName": "GATE HTTP on ESP32-S3 (4 MB flash, 2 MB PSRAM)",
             "binaryDir": "build/gate-http-low-memory",

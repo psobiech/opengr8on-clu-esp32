@@ -5,6 +5,7 @@ export const DEVICES = {
   "waveshare-esp32-s3-rs485-can": "Waveshare ESP32-S3-RS485-CAN",
   "kincony-f8": "KinCony F8",
   "kincony-kc868-a8v3": "KinCony KC868-A8v3",
+  "waveshare-esp32-s3-eth": "Waveshare ESP32-S3-ETH",
   "grenton-gate": "Grenton GATE",
   "custom-esp32s3": "ESP32-S3",
 };

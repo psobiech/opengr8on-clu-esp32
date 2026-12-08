@@ -15,6 +15,8 @@ Gotowy obraz: preset `gate-http` (dowolna płytka ESP32-S3, 16 MB flash / 8 MB P
 `opengr8on-custom-esp32s3-gate-N16R8-<wersja>.bin` / `…-ota.bin`.
 Dla ESP32-S3 N8R8 (8 MB flash / 8 MB octal PSRAM): preset `gate-http-N8R8`, obrazy
 `opengr8on-custom-esp32s3-gate-N8R8-<wersja>.bin` / `…-<wersja>-ota.bin`.
+Przez Ethernet na [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md):
+preset `s3-eth`, obrazy `opengr8on-waveshare-esp32-s3-eth-gate-N16R8-<wersja>.bin` / `…-ota.bin`.
 Wariant N8R8 ma dwa sloty OTA po 3 MB i FAT 1920 KB. Zmiana układu partycji wymaga pełnej
 instalacji przez USB z kasowaniem danych, nie aktualizacji OTA.
 
@@ -204,6 +206,8 @@ Prebuilt image: `gate-http` preset (any ESP32-S3 board, 16 MB flash / 8 MB PSRAM
 `opengr8on-custom-esp32s3-gate-N16R8-<version>.bin` / `…-ota.bin`.
 For ESP32-S3 N8R8 (8 MB flash / 8 MB octal PSRAM): `gate-http-N8R8` preset, images
 `opengr8on-custom-esp32s3-gate-N8R8-<version>.bin` / `…-<version>-ota.bin`.
+Over Ethernet on [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md):
+`s3-eth` preset, images `opengr8on-waveshare-esp32-s3-eth-gate-N16R8-<version>.bin` / `…-ota.bin`.
 The N8R8 variant has two 3 MB OTA slots and 1920 KB FAT. Changing the partition layout requires a
 full USB flash with erase, not an OTA update.
 

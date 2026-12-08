@@ -1,0 +1,6 @@
+# Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH (docs/devices/waveshare-esp32-s3-eth.md) as GATE HTTP
+# over Ethernet (W5500). Pins and Ethernet come with the board option (menuconfig: Board).
+# Applied on top of sdkconfig.defaults + sdkconfig.defaults.gate-http (replaces its board "Custom")
+# by the "s3-eth" preset (CMakePresets.json):
+#   export IDF_PRESET=s3-eth; idf.py build flash monitor
+CONFIG_CLU_BOARD_WAVESHARE_S3_ETH=y

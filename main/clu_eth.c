@@ -1,7 +1,7 @@
 /**
  * @file clu_eth.c
  * @brief Ethernet interface: ESP32 internal EMAC + RMII PHY (Grenton GATE: LAN8720A), or a WIZnet
- * W5500 on SPI (KinCony F8, KC868-A8v3).
+ * W5500 on SPI (KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH).
  *
  * EMAC PHY driver from CLU_ETH_PHY: LAN87xx, or the IDF generic IEEE 802.3 driver for PHYs without
  * their own (e.g. JL1101).

@@ -47,7 +47,7 @@ przez USB) i sam obraz aplikacji `…-<wersja>-ota.bin` ([aktualizacja przez sie
 Części nazwy:
 
 - `<urządzenie>`: płytka, jak w `docs/devices/<urządzenie>.md` (`waveshare-esp32-s3-rs485-can`,
-  `kincony-f8`, `kincony-kc868-a8v3`, `grenton-gate`); `custom-esp32s3` = dowolna płytka ESP32-S3,
+  `kincony-f8`, `kincony-kc868-a8v3`, `waveshare-esp32-s3-eth`, `grenton-gate`); `custom-esp32s3` = dowolna płytka ESP32-S3,
 - `<typ>`: `clu` (CLU_ZWAVE_2) albo `gate` ([GATE HTTP](docs/GATE_HTTP.md)),
 - `<magistrala>`: co działa na RS485, `tfbus` (moduły Grenton) albo `mysensors`
   ([MySensors](docs/MYSENSORS.md)); brak przy `gate`,
@@ -62,6 +62,7 @@ Nazwy pochodzą z `vendor.opengr8on` presetów w `CMakePresets.json`.
 | [Waveshare ESP32-S3-RS485-CAN](docs/devices/waveshare-esp32-s3-rs485-can.md) ([sklep Kamami](https://kamami.pl/moduly-wifi/1201081-industrial-esp32-s3-control-board-with-rs485-and-can-communication-interfaces-supports-wi-fi-blue-5902186330269.html)) | `opengr8on-waveshare-esp32-s3-rs485-can-clu-tfbus-N16R8-<wersja>.bin` | `esp32s3` | WiFi | TAK|
 | [KinCony F8](docs/devices/kincony-f8.md) ([strona produktu](https://www.kincony.com/kincony-f8-esp32-s3-16a-removable-relay-board.html)) | `opengr8on-kincony-f8-clu-tfbus-N16R8-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
 | [KinCony KC868-A8v3](docs/devices/kincony-kc868-a8v3.md) ([strona produktu](https://www.kincony.com/esp32-s3-8-channel-relay-module.html)) | `opengr8on-kincony-kc868-a8v3-clu-tfbus-N16R8-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
+| [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md) ([sklep Kamami](https://kamami.pl/esp32/1197443-esp32-s3-eth-development-board-10-100mbps-rj45-ethernet-port-wi-fi-bluetooth-support-240mhz-dua-5902186307285.html)) — GATE HTTP | `opengr8on-waveshare-esp32-s3-eth-gate-N16R8-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
 | [ESP32-S3 N8R8](docs/devices/other-esp32-s3.md) ([sklep Kamami](https://kamami.pl/esp32/1184834-esp32-s3-microcontroller-2-4ghz-wi-fi-development-board-240mhz-dual-core-processor-esp32-s3-wroom-5906623423545.html)) — GATE HTTP, 8 MB flash / 8 MB PSRAM | `opengr8on-custom-esp32s3-gate-N8R8-<wersja>.bin` | `esp32s3` | WiFi | W trakcie|
 
 Wariant CLU z bramką [MySensors](docs/MYSENSORS.md) zamiast TF-Bus: `-clu-mysensors-` zamiast
@@ -70,7 +71,8 @@ Wariant CLU z bramką [MySensors](docs/MYSENSORS.md) zamiast TF-Bus: `-clu-mysen
 [GATE HTTP](docs/GATE_HTTP.md) na dowolnej płytce ESP32-S3 (WiFi, bez TF-Bus):
 `opengr8on-custom-esp32s3-gate-N16R8-<wersja>.bin` (16 MB flash, 8 MB PSRAM) albo
 `opengr8on-custom-esp32s3-gate-N8R8-<wersja>.bin` (8 MB flash, 8 MB octal PSRAM), każdy z `-ota.bin`
-i `.zip`.
+i `.zip`. Przez Ethernet na [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md):
+`opengr8on-waveshare-esp32-s3-eth-gate-N16R8-<wersja>.bin`.
 Przejście między układami partycji 16 MB i 8 MB wymaga pełnej instalacji przez USB
 (kasuje dane); OTA nie zmienia tablicy partycji.
 
@@ -121,7 +123,7 @@ adresem HTTP w sieci lokalnej tylko w przeglądarce z dostępem do sieci lokalne
 użytkownika). Gdy połączenie zostanie zablokowane (Firefox, Safari, odmowa), flasher daje link do
 strony samej CLU i zapisuje obraz aplikacji do wybrania tam.
 
-Uwaga: obrazy `waveshare-esp32-s3-rs485-can`, `kincony-f8`, `kincony-kc868-a8v3` i `custom-esp32s3` to ten sam układ (`esp32s3`) — CLU
+Uwaga: obrazy `waveshare-esp32-s3-rs485-can`, `kincony-f8`, `kincony-kc868-a8v3`, `waveshare-esp32-s3-eth` i `custom-esp32s3` to ten sam układ (`esp32s3`) — CLU
 nie odróżni płytki, wgraj obraz właściwy dla swojej.
 
 ### Wgrywanie z linii poleceń
@@ -236,6 +238,7 @@ Płytkę wybiera preset CMake (`CMakePresets.json`). Każdy ma własny katalog `
 | `waveshare-mysensors`, `f8-mysensors`, `a8v3-mysensors` | jw., wariant [MySensors](docs/MYSENSORS.md) (bez presetu dla Grenton GATE) | płytki + `.mysensors` |
 | `gate-http` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 (WiFi) | `.gate-http` |
 | `gate-http-N8R8` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 N8R8 (8 MB flash, 8 MB PSRAM, WiFi) | `.gate-http` + `.N8R8` |
+| `s3-eth` | [GATE HTTP](docs/GATE_HTTP.md) na [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md) (Ethernet W5500) | `.gate-http` + `.s3-eth` |
 | `gate-http-low-memory` | GATE HTTP, profil 4 MB flash / 2 MB PSRAM do [testów emulatora](test/emulator/README.md) (bez wydania) | `.gate-http` + `.gate-http-low-memory` |
 
 ESP-IDF dokłada też plik targetu: `sdkconfig.defaults.esp32s3` / `.esp32` (tablica partycji).
@@ -343,7 +346,7 @@ Punkt odniesienia: CLU_ZWAVE_2 z firmware 5.15.24 (build 2635; raportowane fwApi
 - **Z-Wave** — brak radia; węzły Z-Wave z OM.LUA są pomijane.
 - **Ethernet** — wewnętrzny EMAC tylko na targecie `esp32` (LAN8720A na sprzęcie Grenton GATE, inne
   PHY RMII przez sterownik generyczny, np. JL1101); ESP32-S3 nie ma EMAC, więc tam Ethernet tylko
-  przez W5500 na SPI (KinCony F8, KC868-A8v3) albo wyłącznie WiFi.
+  przez W5500 na SPI (KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH) albo wyłącznie WiFi.
 - **Pomiar napięcia magistrali** (cechy 27–30, zdarzenia OnBusVoltage*) — brak ADC na płytce.
 - **Chmura Grentona** (aplikacja mobilna, Push) — świadomie wyłączona; zamiast niej MQTT + Home Assistant.
 - **Aktualizacja firmware z OM** — firmware wgrywa się przez USB albo [OTA](#aktualizacja-przez-sieć-ota).
@@ -381,6 +384,7 @@ Piny, profile i uwagi do każdej płytki: [docs/DEVICES.md](docs/DEVICES.md). Wy
 | [Waveshare ESP32-S3-RS485-CAN](docs/devices/waveshare-esp32-s3-rs485-can.md) | ESP32-S3R8 | WiFi | zalecana; RS485 i RTC na płytce |
 | [Inne płytki ESP32-S3](docs/devices/other-esp32-s3.md) | ESP32-S3, 16 MB / 8 MB PSRAM | WiFi | własny transceiver RS485 |
 | [KinCony F8](docs/devices/kincony-f8.md), [KC868-A8v3](docs/devices/kincony-kc868-a8v3.md) | ESP32-S3 N16R8 | Ethernet W5500 | 8 przekaźników + 8 wejść jako IO_MODULE_DIN_8 |
+| [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md) | ESP32-S3R8, 16 MB flash | Ethernet W5500 (opcjonalnie PoE) | GATE HTTP; bez RS485 i RTC |
 | [Grenton GATE](docs/devices/grenton-gate.md) | ESP32-WROVER-B | Ethernet LAN8720A | target `esp32` |
 
 Płytki dostępne w sklepach:
@@ -388,6 +392,7 @@ Płytki dostępne w sklepach:
 - [Waveshare ESP32-S3-RS485-CAN — Kamami](https://kamami.pl/moduly-wifi/1201081-industrial-esp32-s3-control-board-with-rs485-and-can-communication-interfaces-supports-wi-fi-blue-5902186330269.html)
 - [KinCony F8 — KinCony](https://www.kincony.com/kincony-f8-esp32-s3-16a-removable-relay-board.html)
 - [KinCony KC868-A8v3 — KinCony](https://www.kincony.com/esp32-s3-8-channel-relay-module.html)
+- [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH — Waveshare](https://www.waveshare.com/wiki/ESP32-S3-ETH)
 - [ESP32-S3 Mini N8R8 — Kamami](https://kamami.pl/esp32/1203762-esp32-s3-mini-development-board-based-on-esp32-s3fh4r2-esp32-s3-pico-1-n8r8-dual-core-processor-24.html) (wariant N8R8 ma 8 MB flash; wymagane jest 16 MB)
 
 ## Konfiguracja

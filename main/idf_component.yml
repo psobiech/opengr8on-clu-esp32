@@ -5,6 +5,6 @@ dependencies:
     version: "^1.1.0"
     rules:
       - if: "target == esp32"
-  # WIZnet W5500 SPI Ethernet (KinCony F8, KC868-A8v3).
+  # WIZnet W5500 SPI Ethernet (KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH).
   espressif/w5500:
     version: "^2.0.1"

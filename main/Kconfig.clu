@@ -111,6 +111,22 @@ choice CLU_BOARD
             console pins: the console defaults to USB-Serial-JTAG.
             See docs/devices/kincony-kc868-a8v3.md.
 
+    config CLU_BOARD_WAVESHARE_S3_ETH
+        bool "Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH (W5500)"
+        depends on IDF_TARGET_ESP32S3
+        select CLU_ETH
+        set CLU_ETH_SPI_SCLK_GPIO=13
+        set CLU_ETH_SPI_MOSI_GPIO=11
+        set CLU_ETH_SPI_MISO_GPIO=12
+        set CLU_ETH_SPI_CS_GPIO=14
+        set CLU_ETH_SPI_INT_GPIO=10
+        set CLU_ETH_SPI_RST_GPIO=9
+        set CLU_SETUP_BUTTON_GPIO=0 if CLU_SETUP_WINDOW_S != 0
+        help
+            W5500 (SCLK 13, MOSI 11, MISO 12, CS 14, INT 10, RST 9), setup button GPIO0 (BOOT).
+            No RS485 and no RTC: meant for GATE HTTP. The PoE variant has the same pins.
+            See docs/devices/waveshare-esp32-s3-eth.md.
+
     config CLU_BOARD_CUSTOM
         bool "Custom"
         help
@@ -186,7 +202,7 @@ menuconfig CLU_ETH
     default y if IDF_TARGET_ESP32
     help
         Wired network: the ESP32's internal EMAC with an RMII PHY (Grenton GATE: LAN8720A), or
-        a WIZnet W5500 on SPI (any target; KinCony F8, KC868-A8v3). With Ethernet on, WiFi becomes
+        a WIZnet W5500 on SPI (any target; KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH). With Ethernet on, WiFi becomes
         optional (both can run in parallel); with Ethernet off, WiFi is always on. Ethernet has
         the default route when both have an address.
 
@@ -204,7 +220,7 @@ if CLU_ETH
             help
                 Only the classic ESP32 has the EMAC.
         config CLU_ETH_IF_W5500
-            bool "WIZnet W5500 on SPI (KinCony F8, KC868-A8v3)"
+            bool "WIZnet W5500 on SPI (KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH)"
             depends on !CLU_BOARD_GRENTON_GATE
     endchoice
 

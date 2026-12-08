@@ -52,6 +52,14 @@ jobs:
       target: esp32s3
       capture-build-log: true
 
+  s3-eth:
+    name: Firmware (s3-eth)
+    uses: ./.github/workflows/build-firmware.yml
+    with:
+      preset: s3-eth # GATE HTTP on Waveshare ESP32-S3-ETH (Ethernet W5500)
+      target: esp32s3
+      capture-build-log: true
+
   gate-http-low-memory:
     name: Firmware (gate-http-low-memory)
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -445,7 +453,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ firmware, gate-http, gate-http-N8R8 ]
+    needs: [ firmware, gate-http, gate-http-N8R8, s3-eth ]
     runs-on: ubuntu-26.04
     permissions:
       contents: write

@@ -113,6 +113,8 @@ potrzebnych stref i wyjść.
 - `test_proto`: ramki, suma kontrolna, kody.
 - `test_crypto`: szyfrowanie ETHM-1 Plus na wektorach.
 - `test_satel.lua`: obiekty, zdarzenia, polecenia.
+- `test_satelc`: połączenie (zadanie C) z udawanym ETHM-1: kolejność odpytywania, UpdateTime, polecenia
+  i ich kody, wyniki, zerwanie połączenia i ponowne łączenie, zmiana ustawień, stop, szyfrowanie.
 - `test_main_alarm`: tożsamość GATE ALARM i start.
 
 Połączenie z prawdziwą centralą nie jest testowane automatycznie.

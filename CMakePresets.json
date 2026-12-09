@@ -14,7 +14,7 @@
                 "opengr8on": {
                     "device": "waveshare-esp32-s3-rs485-can",
                     "type": "clu",
-                    "bus": "tfbus",
+                    "variant": "tfbus",
                     "memory": "N16R8"
                 }
             }
@@ -32,7 +32,7 @@
                 "opengr8on": {
                     "device": "grenton-gate",
                     "type": "clu",
-                    "bus": "tfbus",
+                    "variant": "tfbus",
                     "memory": "N4R8",
                     "bin": false
                 }
@@ -51,7 +51,7 @@
                 "opengr8on": {
                     "device": "kincony-f8",
                     "type": "clu",
-                    "bus": "tfbus",
+                    "variant": "tfbus",
                     "memory": "N16R8"
                 }
             }
@@ -69,7 +69,7 @@
                 "opengr8on": {
                     "device": "kincony-kc868-a8v3",
                     "type": "clu",
-                    "bus": "tfbus",
+                    "variant": "tfbus",
                     "memory": "N16R8"
                 }
             }
@@ -126,6 +126,24 @@
             }
         },
         {
+            "name": "gate-alarm",
+            "displayName": "GATE ALARM (Satel) on ESP32-S3 (WiFi, no TF-Bus)",
+            "binaryDir": "build/gate-alarm",
+            "cacheVariables": {
+                "IDF_TARGET": "esp32s3",
+                "SDKCONFIG": "${sourceDir}/build/gate-alarm/sdkconfig",
+                "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.gate-alarm"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "custom-esp32s3",
+                    "type": "gate",
+                    "variant": "alarm",
+                    "memory": "N16R8"
+                }
+            }
+        },
+        {
             "name": "gate-http-low-memory",
             "displayName": "GATE HTTP on ESP32-S3 (4 MB flash, 2 MB PSRAM)",
             "binaryDir": "build/gate-http-low-memory",
@@ -156,7 +174,7 @@
                 "opengr8on": {
                     "device": "waveshare-esp32-s3-rs485-can",
                     "type": "clu",
-                    "bus": "mysensors",
+                    "variant": "mysensors",
                     "memory": "N16R8"
                 }
             }
@@ -174,7 +192,7 @@
                 "opengr8on": {
                     "device": "kincony-f8",
                     "type": "clu",
-                    "bus": "mysensors",
+                    "variant": "mysensors",
                     "memory": "N16R8"
                 }
             }
@@ -192,7 +210,7 @@
                 "opengr8on": {
                     "device": "kincony-kc868-a8v3",
                     "type": "clu",
-                    "bus": "mysensors",
+                    "variant": "mysensors",
                     "memory": "N16R8"
                 }
             }

@@ -71,10 +71,10 @@ jobs:
           set -euo pipefail
           bdir=$(jq -r --arg p "${{ inputs.preset }}" \
             '.configurePresets[] | select(.name == $p) | .binaryDir' CMakePresets.json)
-          # image name {device}-{clu|gate}[-{tfbus|mysensors}]-{NxRy} from the preset's vendor.opengr8on
+          # image name {device}-{clu|gate}[-{tfbus|mysensors|alarm}]-{NxRy} from the preset's vendor.opengr8on
           image=$(jq -r --arg p "${{ inputs.preset }}" \
             '.configurePresets[] | select(.name == $p) | .vendor.opengr8on
-             | [.device, .type, .bus, .memory] | map(select(. != null)) | join("-")' CMakePresets.json)
+             | [.device, .type, .variant, .memory] | map(select(. != null)) | join("-")' CMakePresets.json)
           echo "image=$image" >> "$GITHUB_OUTPUT"
           out=dist/opengr8on-$image
           mkdir -p "$out/bootloader" "$out/partition_table"

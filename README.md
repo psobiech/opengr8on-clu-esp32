@@ -73,6 +73,8 @@ Wariant CLU z bramką [MySensors](docs/MYSENSORS.md) zamiast TF-Bus: `-clu-mysen
 `opengr8on-custom-esp32s3-gate-N8R8-<wersja>.bin` (8 MB flash, 8 MB octal PSRAM), każdy z `-ota.bin`
 i `.zip`. Przez Ethernet na [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md):
 `opengr8on-waveshare-esp32-s3-eth-gate-N16R8-<wersja>.bin`.
+[GATE ALARM](docs/SATEL.md) (Satel) na dowolnej płytce ESP32-S3 (WiFi, 16 MB flash, 8 MB PSRAM):
+`opengr8on-custom-esp32s3-gate-alarm-N16R8-<wersja>.bin`, z `-ota.bin` i `.zip`.
 Przejście między układami partycji 16 MB i 8 MB wymaga pełnej instalacji przez USB
 (kasuje dane); OTA nie zmienia tablicy partycji.
 
@@ -239,6 +241,7 @@ Płytkę wybiera preset CMake (`CMakePresets.json`). Każdy ma własny katalog `
 | `gate-http` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 (WiFi) | `.gate-http` |
 | `gate-http-N8R8` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 N8R8 (8 MB flash, 8 MB PSRAM, WiFi) | `.gate-http` + `.N8R8` |
 | `s3-eth` | [GATE HTTP](docs/GATE_HTTP.md) na [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md) (Ethernet W5500) | `.gate-http` + `.s3-eth` |
+| `gate-alarm` | [GATE ALARM](docs/SATEL.md) (Satel) na ESP32-S3 (WiFi) | `.gate-alarm` |
 | `gate-http-low-memory` | GATE HTTP, profil 4 MB flash / 2 MB PSRAM do [testów emulatora](test/emulator/README.md) (bez wydania) | `.gate-http` + `.gate-http-low-memory` |
 
 ESP-IDF dokłada też plik targetu: `sdkconfig.defaults.esp32s3` / `.esp32` (tablica partycji).

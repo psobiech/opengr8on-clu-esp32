@@ -313,8 +313,8 @@ let otaBlob = null; // object URL of the application image offered by the fallba
  */
 function describeImage(imageName) {
   if (!imageName) return t("unknown_board");
-  const variant = imageName.type === "gate" ? "GATE HTTP"
-    : `CLU ${imageName.bus === "mysensors" ? "MySensors" : "TF-Bus"}`;
+  const variant = imageName.type === "gate" ? (imageName.variant === "alarm" ? "GATE ALARM" : "GATE HTTP")
+    : `CLU ${imageName.variant === "mysensors" ? "MySensors" : "TF-Bus"}`;
   return `${DEVICES[imageName.device] || imageName.device} · ${variant} · ${imageName.memory}`;
 }
 

@@ -61,7 +61,7 @@ choice CLU_BOARD
         select CLU_RTC
         set CLU_RTC_SDA_GPIO=8
         set CLU_RTC_SCL_GPIO=18
-        select CLU_LOCAL_IO if !CLU_DEVICE_GATE_HTTP
+        select CLU_LOCAL_IO if !CLU_DEVICE_GATE
         select CLU_LOCAL_IO_OUT_ACTIVE_LOW if CLU_LOCAL_IO
         select CLU_LOCAL_IO_IN_ACTIVE_LOW if CLU_LOCAL_IO
         set CLU_LOCAL_IO_SDA_GPIO=8 if CLU_LOCAL_IO
@@ -97,7 +97,7 @@ choice CLU_BOARD
         select CLU_RTC
         set CLU_RTC_SDA_GPIO=8
         set CLU_RTC_SCL_GPIO=18
-        select CLU_LOCAL_IO if !CLU_DEVICE_GATE_HTTP
+        select CLU_LOCAL_IO if !CLU_DEVICE_GATE
         select CLU_LOCAL_IO_OUT_ACTIVE_LOW if CLU_LOCAL_IO
         select CLU_LOCAL_IO_IN_ACTIVE_LOW if CLU_LOCAL_IO
         set CLU_LOCAL_IO_SDA_GPIO=8 if CLU_LOCAL_IO
@@ -369,6 +369,14 @@ choice CLU_DEVICE
             Timer. OM declares it as GATE:new(5000, ip, netmask, gateway, "", "").
             See docs/GATE_HTTP.md.
 
+    config CLU_DEVICE_GATE_ALARM
+        bool "GATE ALARM"
+        help
+            CLU_GATE_ALARM: hwType 0x12, hwVer 2, fwType 2, fwApiVer 0x578, firmware 1.4.2-2346.
+            No TF-Bus (the RS485 bus is off). Objects: Satel (103), SatelZone (100), SatelInput
+            (101), SatelOutput (102), Timer; preselects CLU_SATEL. OM declares it as
+            GATE:new(5000, ip, netmask, gateway, "", ""). See docs/SATEL.md.
+
     config CLU_DEVICE_ZWAVE_2
         bool "CLU_ZWAVE_2"
         help
@@ -376,11 +384,17 @@ choice CLU_DEVICE
             modules on RS485, the CLU virtual objects (Timer, Calendar, Scheduler, ...).
 endchoice
 
+config CLU_DEVICE_GATE
+    bool
+    default y if CLU_DEVICE_GATE_HTTP || CLU_DEVICE_GATE_ALARM
+    help
+        The device is a GATE (HTTP or ALARM): GATE feature indices, no bus.
+
 menu "RS485 bus (TF-Bus / MySensors)"
 
     choice CLU_BUS
         prompt "Protocol"
-        default CLU_BUS_NONE if CLU_DEVICE_GATE_HTTP
+        default CLU_BUS_NONE if CLU_DEVICE_GATE
         default CLU_TFBUS
         help
             What the CLU drives on its RS485 / UART pins. "None" leaves the UART and the RS485
@@ -389,14 +403,14 @@ menu "RS485 bus (TF-Bus / MySensors)"
 
         config CLU_TFBUS
             bool "TF-Bus master (Grenton RS485 modules)"
-            depends on !CLU_DEVICE_GATE_HTTP
+            depends on !CLU_DEVICE_GATE
             help
                 Drive Grenton TF-Bus modules over RS485: discovery, addressing, polling and the
                 module drivers.
 
         config CLU_MYSENSORS
             bool "MySensors gateway (RS485 network, MY_RS485)"
-            depends on !CLU_DEVICE_GATE_HTTP
+            depends on !CLU_DEVICE_GATE
             help
                 Nodes built with MY_RS485 on the bus; the CLU is node 0, the gateway, and the
                 controller: answers find parent / ping / registration / echo, hands out node
@@ -646,7 +660,7 @@ endmenu
 
 menuconfig CLU_LOCAL_IO
     bool "On-board IO as a TF-Bus module (PCF8575)" if CLU_BOARD_CUSTOM
-    depends on !CLU_DEVICE_GATE_HTTP
+    depends on !CLU_DEVICE_GATE
     default n
     help
         8 relay outputs and 8 digital inputs on one PCF8575 I2C expander on the controller
@@ -1093,6 +1107,21 @@ menu "GATE HTTP objects (HttpRequest / HttpListener)"
         depends on CLU_HTTP
         help
             A request not answered by SendResponse within this time gets 504.
+
+endmenu
+
+menu "GATE ALARM objects (Satel)"
+
+    config CLU_SATEL
+        bool "Satel (103), SatelZone (100), SatelInput (101), SatelOutput (102)"
+        default y if CLU_DEVICE_GATE_ALARM
+        default n
+        help
+            Satel INTEGRA alarm panel through its ETHM-1 / ETHM-1 Plus module (integration
+            protocol over TCP, optionally encrypted): partitions armed / disarmed, inputs violated,
+            outputs switched, polled every UpdateTime. Object Manager offers them on a GATE ALARM
+            (CLU_DEVICE_GATE_ALARM); on any other device type they work when declared by hand or
+            listed in a custom device interface. See docs/SATEL.md.
 
 endmenu
 

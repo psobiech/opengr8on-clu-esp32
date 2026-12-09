@@ -22,14 +22,21 @@
  * 1.4.2-2346 with fwApiVer 0x578 (1400):
  * `clu_GATE_HTTP_ft00000003_fv00000578_ht00000012_hv00000002.xml`.
  *
+ * GATE ALARM: the same with fwType 2:
+ * `clu_GATE_ALARM_ft00000002_fv00000578_ht00000012_hv00000002.xml`.
+ *
  * CLU_FW_API_VER / CLU_FW_VERSION may be predefined (host tests).
  * @{
  */
-#if CONFIG_CLU_DEVICE_GATE_HTTP
+#if CONFIG_CLU_DEVICE_GATE_HTTP || CONFIG_CLU_DEVICE_GATE_ALARM
 #define CLU_IS_GATE    1
 #define CLU_HW_TYPE    0x12
 #define CLU_HW_VERSION 0x02
+#if CONFIG_CLU_DEVICE_GATE_ALARM
+#define CLU_FW_TYPE    0x02
+#else
 #define CLU_FW_TYPE    0x03
+#endif
 #ifndef CLU_FW_API_VER
 #define CLU_FW_API_VER 0x578
 #endif

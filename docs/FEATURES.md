@@ -8,6 +8,7 @@ każdej grupie. Stan względem prawdziwej CLU (✅ / 🟡 / ❌):
 - [IO na płytce](#io-na-płytce)
 - [MySensors](#mysensors)
 - [GATE HTTP](#gate-http)
+- [GATE ALARM: Satel](#gate-alarm-satel)
 - [MQTT / Home Assistant](#mqtt--home-assistant)
 - [Sieć](#sieć)
 - [Czas](#czas)
@@ -92,6 +93,17 @@ Szczegóły: [GATE_HTTP.md](GATE_HTTP.md).
 - Osobne obrazy dla ESP32-S3 16 MB i 8 MB flash (N8R8) oraz obraz z Ethernetem dla
   [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md).
 
+## GATE ALARM: Satel
+
+Szczegóły: [SATEL.md](SATEL.md).
+
+- Emulacja Grenton GATE ALARM dla OM (zamiast CLU, bez magistrali), opcja `CLU_DEVICE`.
+- Centrala Satel INTEGRA przez ETHM-1 / ETHM-1 Plus (protokół integracji, opcjonalnie AES-192):
+  **Satel** (klasa 103), **SatelZone** (100, uzbrajanie / rozbrajanie stref), **SatelInput**
+  (101, naruszenia wejść), **SatelOutput** (102, przełączanie wyjść), ze zdarzeniami zmian.
+- Obiekty Satel do włączenia przy każdym typie urządzenia (`CLU_SATEL`, np. własny plik
+  interfejsu).
+
 ## MQTT / Home Assistant
 
 Szczegóły: [MQTT / Home Assistant](../README.md#mqtt--home-assistant).
@@ -169,7 +181,7 @@ Szczegóły: [Budowanie i wgrywanie](../README.md#budowanie-i-wgrywanie).
 Szczegóły: [Protokół UDP i usługi CLU](../README.md#protokół-udp-i-usługi-clu).
 
 - Urządzenie widziane przez OM jako **CLU_ZWAVE_2** (firmware 5.15.24-2635, fwApiVer 0x203) albo
-  **GATE HTTP** (firmware 1.4.2-2346, fwApiVer 0x578), opcja `CLU_DEVICE`.
+  **GATE HTTP** / **GATE ALARM** (firmware 1.4.2-2346, fwApiVer 0x578), opcja `CLU_DEVICE`.
 - Protokół UDP/1234 z AES-128-CBC: discovery (`req_discovery_clu`), `req_set_key`, `req_reset`,
   `req:` (wykonanie Lua), clientRegister / clientReport.
 - Ustawienie statycznego IP z OM (`req_set_clu_ip`), osobno dla WiFi i Ethernetu; `0.0.0.0` =

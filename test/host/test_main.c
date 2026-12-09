@@ -113,6 +113,10 @@ void clu_time_set_zone(int z) { L("zone(%d)", z); }
 void clu_time_set_ntp_enabled(bool on) { L("ntp_on(%d)", on); }
 static esp_reset_reason_t s_reset_reason = ESP_RST_POWERON;
 esp_reset_reason_t esp_reset_reason(void) { return s_reset_reason; }
+#if CONFIG_CLU_SATEL
+void clu_satel_init(void) { L("satel_init"); }
+void clu_satel_start(void) { L("satel_start"); }
+#endif
 #if CONFIG_CLU_HTTP
 static clu_http_cfg_t s_hc;
 void clu_http_init(const clu_http_cfg_t *c) { s_hc = *c; L("http_init"); }
@@ -225,6 +229,11 @@ uint32_t udp_server_remote_exec(uint32_t ip, const char *s) { return 0; }
 #else
 #define HTTP_BOOT ""
 #endif
+#if CONFIG_CLU_SATEL
+#define SATEL_BOOT "satel_init satel_start " // before Lua: satel.lua registers as an extension
+#else
+#define SATEL_BOOT ""
+#endif
 
 int main(void)
 {
@@ -233,7 +242,7 @@ int main(void)
               "(no wait for an IP), services, TFTP, UDP before Lua",
               "nvs_init crypto state_load telnet_init crash_init time_init mount(/fs,storage,1) config_files " BUS_BOOT
               "netif handler(IP_EVENT,0) handler(IP_EVENT,4) handler(IP_EVENT,1) handler(IP_EVENT,5) net_init(wifi,sta) wifi_init handler(WIFI_EVENT,-1) "
-              "wifi_config ps(0) wifi_start txpower(60) sntp telnet_start ota_start mqtt_init " HTTP_BOOT "sysinfo tftp(/fs) udp_start "
+              "wifi_config ps(0) wifi_start txpower(60) sntp telnet_start ota_start mqtt_init " HTTP_BOOT SATEL_BOOT "sysinfo tftp(/fs) udp_start "
               "lua_start ");
     check("storage: a:\\ and p:\\ created", !strcmp(s_mkdirs, "/fs/a /fs/p "));
     check("telnet config from Kconfig", s_tc.port == 23 && s_tc.max_clients == 2 && s_tc.history == 4096 &&
@@ -272,6 +281,11 @@ int main(void)
               s_lc.on_init == on_lua_init && s_lc.on_reload == on_lua_reload && s_lc.clu_feature == on_clu_feature &&
               s_lc.on_time_set == clu_time_store);
     check("Lua: device type, power-on reset reason", s_lc.gate == CLU_IS_GATE && s_lc.reset_reason == 0);
+#if CONFIG_CLU_DEVICE_GATE_ALARM
+    // fwApiVer / fwVer: predefined by stubs/sdkconfig.h on the host
+    check("GATE ALARM identity: hwType 0x12, hwVer 2, fwType 2",
+          CLU_IS_GATE && CLU_HW_TYPE == 0x12 && CLU_HW_VERSION == 2 && CLU_FW_TYPE == 2);
+#endif
     check("Lua: a boot loop of MAIN.LUA crashes skips it", s_lc.skip_main_script);
 #if CONFIG_CLU_HTTP
     check("GATE HTTP objects: port / body limit / listener timeout from Kconfig",

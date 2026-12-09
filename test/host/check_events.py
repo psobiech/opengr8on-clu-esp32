@@ -70,6 +70,9 @@ EVENT_SUPPORT = {
     "clu_GATE_HTTP_ft00000003_fv00000578_ht00000012_hv00000002.xml": {
         0: {1: Remapped("OnInit", 0, "OM generates add_event(0, OnInit) for the GATE too")},
     },
+    "clu_GATE_ALARM_ft00000002_fv00000578_ht00000012_hv00000002.xml": {
+        0: {1: Remapped("OnInit", 0, "OM generates add_event(0, OnInit) for the GATE too")},
+    },
     # --- TF-Bus modules (tfbus_drivers)
     "module_2_0_IO_MODULE_DIN_8_fv*.xml": {
         3: BUTTON_EVENTS,
@@ -121,6 +124,7 @@ EVENT_SUPPORT = {
                   "OnInRange"),
         13: missing_all(fired("OnValueChange", "OnValueLower", "OnValueRise", "OnOutOfRange", "OnSwitchOn",
                               "OnSwitchOff"), "AnalogOUT not implemented"),
+        73: fired("OnRefreshCompleted"),
     },
     "module_one_wire_fv*.xml": {
         23: {**SENSOR_EVENTS, 4: "OnConnect", 5: "OnDisconnect"},
@@ -140,6 +144,11 @@ EVENT_SUPPORT = {
     "object_statistics_pulse_v1.xml": {48: {1: "OnPulseTriggered"}},
     "object_http_listener_v*.xml": {120: fired("OnRequest")},
     "object_http_request_v*.xml": {121: fired("OnRequestSent", "OnResponse")},
+    # --- GATE ALARM objects (clu_satel/satel.lua)
+    "object_satel_v1.xml": {103: fired("OnConnected", "OnDisconnected", "OnError")},
+    "object_satel_zone_v1.xml": {100: fired("OnChange", "OnArm", "OnDisarm")},
+    "object_satel_input_v1.xml": {101: fired("OnChange", "OnSwitchOn", "OnSwitchOff")},
+    "object_satel_output_v1.xml": {102: fired("OnChange", "OnSwitchOn", "OnSwitchOff")},
 }
 
 

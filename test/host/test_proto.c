@@ -7,6 +7,7 @@
 
 #include "clu_keys.h"
 #include "http_proto.h"
+#include "satel_proto.h"
 #include "tfbus_frame.h"
 #include "tftp_proto.h"
 
@@ -434,6 +435,71 @@ int main(void)
         check("http head too small", http_format_head(out, 20, 200, NULL, 0) == -1);
         check("http reason 431", strcmp(http_reason(431), "Request Header Fields Too Large") == 0);
         check("http reason unknown", strcmp(http_reason(299), "Status") == 0);
+    }
+
+    // --- Satel integration protocol (vectors from an independent Python implementation) ---
+    {
+        static const uint8_t POLL[] = {0x00, 0x00};
+        check("satel crc 00 00", satel_crc(POLL, 2) == 0x508a);
+        uint8_t frame[32];
+        size_t frame_length = satel_frame_encode(POLL, 2, frame, sizeof frame);
+        check_hex("satel frame 00 00", frame, frame_length, "fefe0000508afe0d");
+        static const uint8_t WITH_MARK[] = {0xFE, 0x01};
+        frame_length = satel_frame_encode(WITH_MARK, 2, frame, sizeof frame);
+        check_hex("satel frame: FE in the payload escaped", frame, frame_length, "fefefef0014e8dfe0d");
+        static const uint8_t CRC_MARK[] = {0x17, 0xA2};
+        frame_length = satel_frame_encode(CRC_MARK, 2, frame, sizeof frame);
+        check_hex("satel frame: FE in the checksum escaped", frame, frame_length, "fefe17a250fef0fe0d");
+        check("satel frame too small -> 0", satel_frame_encode(CRC_MARK, 2, frame, 8) == 0);
+
+        satel_decoder_t decoder = {0};
+        static const uint8_t STREAM[] = {0x11, 0xFE, 0x22, 0xFE, 0xFE, 0xFE, 0xFE, 0x17, 0xA2, 0x50, 0xFE, 0xF0, 0xFE, 0x0D};
+        int result = 0, completed = 0;
+        for (size_t i = 0; i < sizeof STREAM; i++) {
+            result = satel_decoder_push(&decoder, STREAM[i]);
+            completed += result > 0;
+        }
+        check("satel decoder: noise, restart on FE FE, escaped checksum -> payload 17 a2",
+              completed == 1 && result == 2 && decoder.payload[0] == 0x17 && decoder.payload[1] == 0xA2);
+        static const uint8_t BAD_CRC[] = {0xFE, 0xFE, 0x00, 0x00, 0x50, 0x8B, 0xFE, 0x0D};
+        for (size_t i = 0; i < sizeof BAD_CRC; i++) {
+            result = satel_decoder_push(&decoder, BAD_CRC[i]);
+        }
+        check("satel decoder: bad checksum -> -1", result == -1);
+        static const uint8_t AFTER[] = {0xFE, 0xFE, 0x00, 0x00, 0x50, 0x8A, 0xFE, 0x0D};
+        for (size_t i = 0; i < sizeof AFTER; i++) {
+            result = satel_decoder_push(&decoder, AFTER[i]);
+        }
+        check("satel decoder: next frame after a bad one", result == 2);
+        static const uint8_t BAD_ESCAPE[] = {0xFE, 0xFE, 0x00, 0xFE, 0x01};
+        for (size_t i = 0; i < sizeof BAD_ESCAPE; i++) {
+            result = satel_decoder_push(&decoder, BAD_ESCAPE[i]);
+        }
+        check("satel decoder: FE followed by another byte -> -1", result == -1);
+        decoder = (satel_decoder_t){0};
+        satel_decoder_push(&decoder, 0xFE);
+        satel_decoder_push(&decoder, 0xFE);
+        int overflow = 0;
+        for (int i = 0; i < SATEL_PAYLOAD_MAX + 3; i++) {
+            overflow |= satel_decoder_push(&decoder, 0x01) < 0;
+        }
+        check("satel decoder: too long frame dropped", overflow);
+
+        uint8_t code[SATEL_CODE_LENGTH];
+        check("satel code 1234", satel_code_parse("1234", code));
+        check_hex("satel code 1234 bytes", code, sizeof code, "1234ffffffffffff");
+        check("satel code: 16 digits", satel_code_parse("0123456789abcdef", code) && code[7] == 0xEF);
+        check("satel code: empty -> all F", satel_code_parse("", code) && code[0] == 0xFF && code[7] == 0xFF);
+        check("satel code: 17 digits / not hex rejected",
+              !satel_code_parse("01234567890123456", code) && !satel_code_parse("_", code) &&
+                  !satel_code_parse("12x4", code));
+
+        uint8_t key[24];
+        satel_key_derive("satel", key);
+        check_hex("satel key: 12 characters space padded, twice", key, sizeof key,
+                  "736174656c20202020202020736174656c20202020202020");
+        satel_key_derive("0123456789abcdef", key);
+        check("satel key: longer key cut to 12", memcmp(key, "0123456789ab0123456789ab", 24) == 0);
     }
 
     printf("\n%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);

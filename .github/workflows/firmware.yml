@@ -60,6 +60,14 @@ jobs:
       target: esp32s3
       capture-build-log: true
 
+  gate-alarm:
+    name: Firmware (gate-alarm)
+    uses: ./.github/workflows/build-firmware.yml
+    with:
+      preset: gate-alarm # GATE ALARM (Satel) on any ESP32-S3 N16R8 (WiFi)
+      target: esp32s3
+      capture-build-log: true
+
   gate-http-low-memory:
     name: Firmware (gate-http-low-memory)
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -444,16 +452,16 @@ jobs:
           if-no-files-found: ignore
 
   # Tag v*: GitHub release. Names come from each preset's vendor.opengr8on (CMakePresets.json):
-  # opengr8on-{device}-{clu|gate}[-{tfbus|mysensors}]-{NxRy}-<tag>.bin is the full image (what the
+  # opengr8on-{device}-{clu|gate}[-{tfbus|mysensors|alarm}]-{NxRy}-<tag>.bin is the full image (what the
   # web flasher and the README commands take), ...-<tag>-ota.bin the application image for network
   # updates. CLU boards: one zip per board, opengr8on-{device}-clu-{NxRy}-<tag>.zip, with the
   # complete artifacts unchanged as tfbus/ and mysensors/ (flash_args paths stay relative to each).
-  # GATE: one zip per image, opengr8on-{device}-gate-{NxRy}-<tag>.zip, with the artifact as
+  # GATE: one zip per image, opengr8on-{device}-gate[-alarm]-{NxRy}-<tag>.zip, with the artifact as
   # firmware/. "bin": false (Grenton GATE) = zip only; "release": false (low-memory) = not released.
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ firmware, gate-http, gate-http-N8R8, s3-eth ]
+    needs: [ firmware, gate-http, gate-http-N8R8, s3-eth, gate-alarm ]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -471,10 +479,10 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           mkdir -p assets
           presets=$(jq -r '.configurePresets[].vendor.opengr8on | select(.release != false)
-            | [.device, .type, (.bus // ""), .memory, (.bin != false | tostring)] | join("|")' CMakePresets.json)
-          # "|", not a tab: IFS whitespace would merge the empty bus field of GATE presets
-          while IFS='|' read -r device type bus memory bin; do
-            image="${device}-${type}${bus:+-$bus}-${memory}"
+            | [.device, .type, (.variant // ""), .memory, (.bin != false | tostring)] | join("|")' CMakePresets.json)
+          # "|", not a tab: IFS whitespace would merge the empty variant field of GATE HTTP presets
+          while IFS='|' read -r device type variant memory bin; do
+            image="${device}-${type}${variant:+-$variant}-${memory}"
             dir="artifacts/opengr8on-${image}"
             [[ -d "$dir" ]] || { echo "missing artifact opengr8on-${image}"; exit 1; }
             if [[ "$bin" == true ]]; then
@@ -483,7 +491,7 @@ jobs:
             fi
             if [[ "$type" == clu ]]; then
               mkdir -p "zip/${device}-clu-${memory}"
-              cp -r "$dir" "zip/${device}-clu-${memory}/${bus}"
+              cp -r "$dir" "zip/${device}-clu-${memory}/${variant}"
             else
               mkdir -p "zip/${image}"
               cp -r "$dir" "zip/${image}/firmware"

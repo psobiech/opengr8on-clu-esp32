@@ -13,6 +13,10 @@ OM na GATE ALARM nie oferuje.
 
 Obiekty Jablotron interfejsu GATE ALARM nie są obsługiwane.
 
+Gotowy obraz: preset `gate-alarm` (dowolna płytka ESP32-S3, 16 MB flash / 8 MB PSRAM, WiFi; płytka
+`Custom` w menuconfig, bez RTC: czas z SNTP), w wydaniach
+`opengr8on-custom-esp32s3-gate-alarm-N16R8-<wersja>.bin` / `…-ota.bin` / `.zip`.
+
 ## Konfiguracja (menuconfig)
 
 `OpenGr8on ESP32 CLU` → `Device type` = `GATE ALARM`. Podmenu `GATE ALARM objects (Satel)`:

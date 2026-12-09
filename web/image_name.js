@@ -1,5 +1,6 @@
-// Release / build file names: opengr8on-{device}-{clu|gate}[-{tfbus|mysensors}]-{NxRy}[-{version}][-ota|-full].bin
-// (the parts come from each preset's vendor.opengr8on in CMakePresets.json).
+// Release / build file names: opengr8on-{device}-{clu|gate}[-{tfbus|mysensors|alarm}]-{NxRy}[-{version}][-ota|-full].bin
+// (the parts come from each preset's vendor.opengr8on in CMakePresets.json; variant: the CLU's RS485
+// bus, or the GATE kind: none = GATE HTTP, alarm = GATE ALARM).
 
 export const DEVICES = {
   "waveshare-esp32-s3-rs485-can": "Waveshare ESP32-S3-RS485-CAN",
@@ -10,19 +11,19 @@ export const DEVICES = {
   "custom-esp32s3": "ESP32-S3",
 };
 
-const NAME = /^opengr8on-([a-z0-9-]+?)-(clu|gate)(?:-(tfbus|mysensors))?-(N\d+R\d+)(?:-(?!(?:ota|full)\.bin$)(.+?))?(?:-(ota|full))?\.bin$/i;
+const NAME = /^opengr8on-([a-z0-9-]+?)-(clu|gate)(?:-(tfbus|mysensors|alarm))?-(N\d+R\d+)(?:-(?!(?:ota|full)\.bin$)(.+?))?(?:-(ota|full))?\.bin$/i;
 
 /**
  * Split a firmware file name into its parts.
  * @param {string} fileName e.g. "opengr8on-kincony-f8-clu-mysensors-N16R8-v0.1.0-ota.bin"
- * @returns {{device: string, type: string, bus: string|null, memory: string, version: string|null,
+ * @returns {{device: string, type: string, variant: string|null, memory: string, version: string|null,
  *            ota: boolean}|null} null when the name does not follow the format
  */
 export function parseImageName(fileName) {
   const match = NAME.exec(fileName);
   if (!match) return null;
-  const [, device, type, bus, memory, version, kind] = match;
-  return { device, type: type.toLowerCase(), bus: bus ? bus.toLowerCase() : null, memory,
+  const [, device, type, variant, memory, version, kind] = match;
+  return { device, type: type.toLowerCase(), variant: variant ? variant.toLowerCase() : null, memory,
            version: version || null, ota: (kind || "").toLowerCase() === "ota" };
 }
 

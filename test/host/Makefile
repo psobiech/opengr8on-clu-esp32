@@ -149,6 +149,13 @@ $(OUT)/test_httpc: test_httpc.c $(COMP)/clu_http/clu_http.c $(PROTO)/http_proto.
 	$(TCC) $(HOST_CFLAGS) -Istubs -I$(PROTO)/include -I$(LUA_DIR) -I$(COMP)/clu_lua/include -I$(COMP)/clu_http/include \
 	    -o $@ test_httpc.c $(PROTO)/http_proto.c $(LUALIB) -lm -ldl
 
+# GATE ALARM objects, C side (clu_satel.c, included by the test): Lua bindings in a real VM, the
+# connection task against a fake ETHM-1 behind fake sockets, a fake PSA cipher (stubs_psa).
+$(OUT)/test_satelc: test_satelc.c $(COMP)/clu_satel/clu_satel.c $(PROTO)/satel_proto.c stubs_psa/psa/crypto.h \
+                    $(LUALIB) $(STUBS) $(HDRS)
+	$(TCC) $(HOST_CFLAGS) -Istubs -Istubs_psa -I$(PROTO)/include -I$(LUA_DIR) -I$(COMP)/clu_lua/include \
+	    -I$(COMP)/clu_satel/include -o $@ test_satelc.c $(PROTO)/satel_proto.c $(LUALIB) -lm -ldl
+
 # MySensors protocol (ms_proto.c) and controller (clu_mysensors.c, included by the test) against a
 # fake UART, NVS and clock; the Lua bindings in a real VM.
 MS_SRCS := $(COMP)/clu_mysensors/ms_vmod.c $(PROTO)/ms_proto.c $(PROTO)/ms_rs485.c $(PROTO)/tfbus_vmod.c $(PROTO)/tfbus_frame.c
@@ -234,7 +241,7 @@ $(OUT)/test_crypto: test_crypto.c $(COMP)/clu_crypto/clu_crypto.c $(PROTO)/clu_k
 
 HAVE_MBEDTLS3 := $(wildcard $(MBEDTLS3_INC)/psa/crypto.h)
 
-C_TESTS := test_proto test_proto_props test_drivers test_master test_udp test_udp_nobus test_uart test_localio test_localio_sensors test_localio_hw test_localio_f8 test_localio_a8v3 test_sys test_crash test_tftp test_telnet test_ota test_mqttc test_httpc test_mysensors test_lua test_main test_main_nobus test_main_mysensors test_main_gate test_main_alarm test_time_nortc test_rtc test_display test_oled test_eth_emac test_eth_w5500
+C_TESTS := test_proto test_proto_props test_drivers test_master test_udp test_udp_nobus test_uart test_localio test_localio_sensors test_localio_hw test_localio_f8 test_localio_a8v3 test_sys test_crash test_tftp test_telnet test_ota test_mqttc test_httpc test_satelc test_mysensors test_lua test_main test_main_nobus test_main_mysensors test_main_gate test_main_alarm test_time_nortc test_rtc test_display test_oled test_eth_emac test_eth_w5500
 C_TESTS := $(addprefix $(OUT)/,$(C_TESTS) $(if $(HAVE_MBEDTLS3),test_crypto))
 
 .PHONY: test test-c clean coverage
@@ -265,6 +272,7 @@ test-c: $(C_TESTS)
 	$(OUT)/test_ota 2>/dev/null
 	$(OUT)/test_mqttc 2>/dev/null
 	$(OUT)/test_httpc 2>/dev/null
+	$(OUT)/test_satelc 2>/dev/null
 	$(OUT)/test_mysensors 2>/dev/null
 	$(OUT)/test_lua 2>/dev/null
 	$(OUT)/test_main 2>/dev/null

@@ -18,7 +18,8 @@ CFLAGS := -std=c11 -Wall -Wextra -Werror $(OPT) -g $(SAN) -I$(PROTO)/include
 STUBS := $(wildcard stubs/*.h stubs/*/*.h)
 HDRS := $(wildcard $(COMP)/*/include/*.h $(COMP)/tfbus_drivers/*.h $(MAIN)/*.h)
 
-$(OUT)/test_proto: test_proto.c $(PROTO)/tfbus_frame.c $(PROTO)/clu_keys.c $(PROTO)/tftp_proto.c $(PROTO)/http_proto.c $(HDRS)
+$(OUT)/test_proto: test_proto.c $(PROTO)/tfbus_frame.c $(PROTO)/clu_keys.c $(PROTO)/tftp_proto.c $(PROTO)/http_proto.c \
+                   $(PROTO)/satel_proto.c $(HDRS)
 	$(TCC) $(CFLAGS) -o $@ $(filter %.c,$^)
 
 # Round trips and invariants of the same codecs (plus MySensors) over seeded generated inputs.
@@ -209,6 +210,11 @@ $(OUT)/test_main_gate: test_main.c $(MAIN)/main.c $(STUBS) $(HDRS)
 	$(TCC) $(HOST_CFLAGS) $(MAIN_INC) -I$(COMP)/clu_http/include -DCONFIG_CLU_TFBUS=0 -DCONFIG_CLU_DEVICE_GATE_HTTP=1 \
 	    -DCONFIG_CLU_HTTP=1 -o $@ test_main.c -lm
 
+# The same as a GATE ALARM: no bus, GATE feature indices, Satel objects.
+$(OUT)/test_main_alarm: test_main.c $(MAIN)/main.c $(STUBS) $(HDRS)
+	$(TCC) $(HOST_CFLAGS) $(MAIN_INC) -I$(COMP)/clu_satel/include -DCONFIG_CLU_TFBUS=0 -DCONFIG_CLU_DEVICE_GATE_ALARM=1 \
+	    -DCONFIG_CLU_SATEL=1 -o $@ test_main.c -lm
+
 # Ethernet (main/clu_eth.c, included by the test): internal EMAC + LAN8720A, and the W5500 on SPI.
 ETH_CC = $(TCC) $(HOST_CFLAGS) -Istubs -I$(MAIN) -o $@ test_eth.c
 $(OUT)/test_eth_emac: test_eth.c $(MAIN)/clu_eth.c $(STUBS) $(HDRS)
@@ -221,14 +227,14 @@ $(OUT)/test_eth_w5500: test_eth.c $(MAIN)/clu_eth.c $(STUBS) $(HDRS)
 # MBEDTLS3_INC / MBEDTLS3_LIB). Skipped by `make test` when the headers are missing.
 MBEDTLS3_INC ?= /usr/include/mbedtls3
 MBEDTLS3_LIB ?= /usr/lib/mbedtls3
-$(OUT)/test_crypto: test_crypto.c $(COMP)/clu_crypto/clu_crypto.c $(PROTO)/clu_keys.c
+$(OUT)/test_crypto: test_crypto.c $(COMP)/clu_crypto/clu_crypto.c $(PROTO)/clu_keys.c $(PROTO)/satel_proto.c
 	$(TCC) -std=gnu11 -Wall -Wextra -Werror $(OPT) -g $(SAN) \
 	    -Istubs -I$(MBEDTLS3_INC) -I$(PROTO)/include -I$(COMP)/clu_crypto/include \
 	    -o $@ $^ $(MBEDTLS3_LIB)/libmbedcrypto.a
 
 HAVE_MBEDTLS3 := $(wildcard $(MBEDTLS3_INC)/psa/crypto.h)
 
-C_TESTS := test_proto test_proto_props test_drivers test_master test_udp test_udp_nobus test_uart test_localio test_localio_sensors test_localio_hw test_localio_f8 test_localio_a8v3 test_sys test_crash test_tftp test_telnet test_ota test_mqttc test_httpc test_mysensors test_lua test_main test_main_nobus test_main_mysensors test_main_gate test_time_nortc test_rtc test_display test_oled test_eth_emac test_eth_w5500
+C_TESTS := test_proto test_proto_props test_drivers test_master test_udp test_udp_nobus test_uart test_localio test_localio_sensors test_localio_hw test_localio_f8 test_localio_a8v3 test_sys test_crash test_tftp test_telnet test_ota test_mqttc test_httpc test_mysensors test_lua test_main test_main_nobus test_main_mysensors test_main_gate test_main_alarm test_time_nortc test_rtc test_display test_oled test_eth_emac test_eth_w5500
 C_TESTS := $(addprefix $(OUT)/,$(C_TESTS) $(if $(HAVE_MBEDTLS3),test_crypto))
 
 .PHONY: test test-c clean coverage
@@ -265,6 +271,7 @@ test-c: $(C_TESTS)
 	$(OUT)/test_main_nobus 2>/dev/null
 	$(OUT)/test_main_mysensors 2>/dev/null
 	$(OUT)/test_main_gate 2>/dev/null
+	$(OUT)/test_main_alarm 2>/dev/null
 	$(OUT)/test_time_nortc 2>/dev/null
 	$(if $(HAVE_MBEDTLS3),$(OUT)/test_crypto,@echo "skip test_crypto: no $(MBEDTLS3_INC)/psa/crypto.h")
 
@@ -281,6 +288,7 @@ test-lua:
 	$(LUA_RUN) test_mqtt.lua
 	$(LUA_RUN) test_mysensors.lua
 	$(LUA_RUN) test_http.lua
+	$(LUA_RUN) test_satel.lua
 	$(if $(OM),$(LUA_RUN) test_prelude.lua "$(OM)")
 
 # LuaLS static check (lua-language-server on PATH): the firmware's Lua and these tests with the

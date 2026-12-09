@@ -28,6 +28,9 @@
 #include "clu_localio.h"
 #endif
 #include "clu_mqtt.h"
+#if CONFIG_CLU_SATEL
+#include "clu_satel.h"
+#endif
 #if CONFIG_CLU_MYSENSORS
 #include "clu_mysensors.h"
 #endif
@@ -318,7 +321,7 @@ static void storage_mount(void)
  */
 static void on_clu_feature(int idx, const char *str, int32_t num)
 {
-#if CONFIG_CLU_DEVICE_GATE_HTTP
+#if CLU_IS_GATE
     switch (idx) {
     case 14: clu_time_set_zone(num >= 0 && num < 1000 ? (int)num : -1); break; // TimeZone
     case 2: clu_net_set_dns(0, str); break;                                 // PrimaryDNS
@@ -520,6 +523,10 @@ void app_main(void)
     };
     clu_http_init(&http_config); // HttpRequest / HttpListener (http.lua)
     clu_http_start();
+#endif
+#if CONFIG_CLU_SATEL
+    clu_satel_init(); // Satel / SatelZone / SatelInput / SatelOutput (satel.lua)
+    clu_satel_start();
 #endif
     clu_sysinfo_init();
     clu_tftp_init(CLU_FS_ROOT);

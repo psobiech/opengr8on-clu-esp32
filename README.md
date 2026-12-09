@@ -274,6 +274,7 @@ pierwszym `req_set_key`. Linia z PIN-em trafia tylko na UART, nie na telnet.
 | `components/clu_telnet` | konsola logów (TCP 23, tylko odczyt) |
 | `components/clu_mqtt` | MQTT + discovery Home Assistant |
 | `components/clu_http` | obiekty HttpRequest / HttpListener [GATE HTTP](docs/GATE_HTTP.md) |
+| `components/clu_satel` | obiekty Satel / SatelZone / SatelInput / SatelOutput [GATE ALARM](docs/SATEL.md) |
 | `components/clu_mysensors` | kontroler MySensors, zob. [MYSENSORS.md](docs/MYSENSORS.md) |
 | `components/clu_ota` | aktualizacja firmware przez HTTP z hasłem (`POST /ota`), potwierdzanie nowego obrazu |
 | `components/clu_rtc` | zegar RTC PCF85063 albo DS3231 na I2C (podtrzymywany bateryjnie) |
@@ -367,6 +368,7 @@ Punkt odniesienia: CLU_ZWAVE_2 z firmware 5.15.24 (build 2635; raportowane fwApi
 - **Definicje LuaLS** API skryptów (podpowiedzi w edytorze), zob. [LUALS.md](docs/LUALS.md).
 - **MySensors zamiast TF-Bus** (opcja kompilacji), zob. [MYSENSORS.md](docs/MYSENSORS.md).
 - **Emulacja GATE HTTP** (HttpRequest / HttpListener) zamiast CLU, zob. [GATE_HTTP.md](docs/GATE_HTTP.md).
+- **Emulacja GATE ALARM** (centrala Satel INTEGRA przez ETHM-1) zamiast CLU, zob. [SATEL.md](docs/SATEL.md).
 - **Bez chmury Grentona** — OM nie rejestruje CLU w chmurze (zob. niżej).
 - **Aktualizacja firmware przez sieć** (OTA, HTTP z hasłem, cofanie nieudanej aktualizacji).
 - **Lua 5.5** jako opcja kompilacji.
@@ -435,7 +437,7 @@ interfejsu, przez który widzi rozmówcę. Przy obu interfejsach trasa domyślna
 | `CLU_SERIAL` | losowy | numer seryjny (dziesiętnie), zapisywany w NVS przy pierwszym starcie |
 | `CLU_PRIVATE_KEY` | losowy | PIN / klucz prywatny (8 znaków A–Z0–9) |
 | `CLU_IV` | losowy | fabryczny IV projektu (32 znaki hex) |
-| `CLU_DEVICE` | CLU_ZWAVE_2 | typ urządzenia widziany przez OM (`Device type`): CLU_ZWAVE_2 (hwType 0x13, fwApiVer 0x203, firmware 5.15.24-2635) albo GATE HTTP (hwType 0x12, fwApiVer 0x578, firmware 1.4.2-2346, [GATE_HTTP.md](docs/GATE_HTTP.md)) |
+| `CLU_DEVICE` | CLU_ZWAVE_2 | typ urządzenia widziany przez OM (`Device type`): CLU_ZWAVE_2 (hwType 0x13, fwApiVer 0x203, firmware 5.15.24-2635) albo GATE HTTP (hwType 0x12, fwApiVer 0x578, firmware 1.4.2-2346, [GATE_HTTP.md](docs/GATE_HTTP.md)), albo GATE ALARM (jak GATE HTTP z fwType 2, [SATEL.md](docs/SATEL.md)) |
 
 Numer seryjny i PIN ustawione w menuconfig zastępują zapisane w NVS; puste = wartości z partycji
 `cfg` (gotowe obrazy, `mknvs.py`, zob. [Gotowe obrazy](#gotowe-obrazy)), a bez nich
@@ -447,7 +449,7 @@ Podmenu **RS485 bus (TF-Bus / MySensors)**.
 
 | Opcja | Domyślnie | Opis |
 |---|---|---|
-| `CLU_BUS` | `CLU_TFBUS` | co działa na pinach RS485 / UART: `CLU_TFBUS` (master TF-Bus), `CLU_MYSENSORS` ([MYSENSORS.md](docs/MYSENSORS.md)) albo `CLU_BUS_NONE` (RS485 wyłączone: tylko obiekty wirtualne, skrypty, usługi sieciowe i IO na płytce; jedyny wybór przy `CLU_DEVICE` = GATE HTTP) |
+| `CLU_BUS` | `CLU_TFBUS` | co działa na pinach RS485 / UART: `CLU_TFBUS` (master TF-Bus), `CLU_MYSENSORS` ([MYSENSORS.md](docs/MYSENSORS.md)) albo `CLU_BUS_NONE` (RS485 wyłączone: tylko obiekty wirtualne, skrypty, usługi sieciowe i IO na płytce; jedyny wybór przy `CLU_DEVICE` = GATE HTTP / GATE ALARM) |
 | `CLU_RS485_UART` | 1 | numer UART |
 | `CLU_RS485_TX_GPIO` / `RX_GPIO` | z płytki (Custom: 17 / 18, na `esp32` 4 / 3) | piny |
 | `CLU_RS485_DE_GPIO` | z płytki (Custom: 21, na `esp32` 5) | pin DE/RE, `-1` = transceiver z automatycznym kierunkiem (F8, A8v3) |

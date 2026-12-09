@@ -7,6 +7,8 @@
 
 #include "clu_crypto.h"
 #include "clu_keys.h"
+#include "psa/crypto.h"
+#include "satel_proto.h"
 
 static int failures;
 
@@ -37,6 +39,67 @@ static void check_enc(const char *name, const clu_cipher_t *c, const char *plain
     char dn[96];
     snprintf(dn, sizeof dn, "%s (decrypt)", name);
     check(dn, m == (int)strlen(plain) && memcmp(back, plain, (size_t)m) == 0);
+}
+
+/** @brief satel_block_fn on a PSA AES-192 key (as clu_satel.c). */
+static void satel_aes_block(void *context, bool decrypt, const uint8_t input[16], uint8_t output[16])
+{
+    psa_key_id_t key_id = *(const psa_key_id_t *)context;
+    uint8_t block_input[16];
+    memcpy(block_input, input, sizeof block_input);
+    size_t output_length = 0;
+    if (decrypt) {
+        psa_cipher_decrypt(key_id, PSA_ALG_ECB_NO_PADDING, block_input, 16, output, 16, &output_length);
+    } else {
+        psa_cipher_encrypt(key_id, PSA_ALG_ECB_NO_PADDING, block_input, 16, output, 16, &output_length);
+    }
+}
+
+/** @brief ETHM-1 Plus PDU cipher; vectors from an independent Python implementation of the algorithm (cryptography AES). */
+static void test_satel_pdu(void)
+{
+    uint8_t key[24];
+    satel_key_derive("satel", key);
+    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attributes, PSA_KEY_TYPE_AES);
+    psa_set_key_bits(&attributes, 192);
+    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_ENCRYPT | PSA_KEY_USAGE_DECRYPT);
+    psa_set_key_algorithm(&attributes, PSA_ALG_ECB_NO_PADDING);
+    psa_key_id_t key_id = 0;
+    check("satel: AES-192 key import", psa_import_key(&attributes, key, sizeof key, &key_id) == PSA_SUCCESS);
+
+    static const uint8_t POLL_FRAME[] = {0xFE, 0xFE, 0x00, 0x00, 0x50, 0x8A, 0xFE, 0x0D};
+    satel_session_t session = {.counter = 5, .id_r = 0x44};
+    static const uint8_t RANDOM[3] = {0x01, 0x02, 0x33};
+    uint8_t out[64], want[64];
+    size_t out_length = satel_pdu_wrap(&session, RANDOM, POLL_FRAME, sizeof POLL_FRAME, satel_aes_block, &key_id,
+                                       out, sizeof out);
+    size_t want_length = unhex(want, "10d26ad3c4d7a3ce4971d15ee724d76f0b");
+    check("satel: poll PDU (one block, FE padded) == reference",
+          out_length == want_length && memcmp(out, want, want_length) == 0);
+    check("satel: counter incremented, id_s = random", session.counter == 6 && session.id_s == 0x33);
+
+    static const char *LONG_PLAIN = "aabb01007799fefe881234ffffffffffff04000000000000000000000000000000000000000000"
+                                    "00000000000000000000e70ffe0d";
+    static const char *LONG_CIPHER = "702c239b49b47a0a3f490ce8608763eaae71a3c6d1e2e5f239d5429e81dc1079d3b236fd6ac69b"
+                                     "7c7c2bc0ee067a369233ea20fe0c";
+    uint8_t plain[64], cipher[64];
+    size_t plain_length = unhex(plain, LONG_PLAIN);
+    size_t cipher_length = unhex(cipher, LONG_CIPHER);
+    uint8_t buffer[64];
+    memcpy(buffer, plain, plain_length);
+    satel_pdu_encrypt(satel_aes_block, &key_id, buffer, plain_length);
+    check("satel: 53-byte PDU (3 blocks + tail) encrypt == reference",
+          plain_length == 53 && cipher_length == 53 && memcmp(buffer, cipher, cipher_length) == 0);
+    satel_session_t reply_session = {.id_s = 0x99};
+    int offset = satel_pdu_unwrap(&reply_session, cipher, cipher_length, satel_aes_block, &key_id);
+    check("satel: unwrap decrypts, takes the panel's id_s as id_r",
+          offset == SATEL_PDU_HEADER && memcmp(cipher, plain, plain_length) == 0 && reply_session.id_r == 0x77);
+    unhex(cipher, LONG_CIPHER);
+    reply_session.id_s = 0x98;
+    check("satel: reply to another PDU (id_r != our id_s) rejected",
+          satel_pdu_unwrap(&reply_session, cipher, cipher_length, satel_aes_block, &key_id) == -1);
+    psa_destroy_key(key_id);
 }
 
 int main(void)
@@ -85,6 +148,8 @@ int main(void)
     int en = clu_encrypt(&c, big, 1500, bigout, sizeof bigout);
     int dn = en > 0 ? clu_decrypt(&c, bigout, (size_t)en, bigback, sizeof bigback) : -1;
     check("1500-byte round trip (max UDP payload)", en == 1504 && dn == 1500 && memcmp(big, bigback, 1500) == 0);
+
+    test_satel_pdu();
 
     uint8_t r1[16] = {0}, r2[16] = {0};
     clu_random(r1, sizeof r1);

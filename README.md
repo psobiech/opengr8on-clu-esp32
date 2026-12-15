@@ -100,7 +100,7 @@ w paczce / artefakcie `opengr8on-<obraz>-ota.bin`, to samo co
 `opengr8on_clu_esp32.bin` z budowania; a nie pełny obraz). Bez hasła serwer nie startuje.
 
 **Z przeglądarki:** otwórz `http://IP_CLU:8080/`, wybierz plik, wpisz hasło, **Update**. Strona
-najpierw sprawdza hasło, potem wysyła obraz z paskiem postępu; po restarcie (~20 s) pokazuje nową
+najpierw sprawdza hasło, potem wysyła obraz z paskiem postępu (plik `cfg.bin` o rozmiarze 12288 bajtów trafia na `/cfg`, jako ustawienia); po restarcie (~20 s) pokazuje nową
 wersję. Działa w każdej przeglądarce (strona i `/ota` to ten sam adres).
 
 **Z linii poleceń:**
@@ -117,9 +117,23 @@ od razu (`BOOTLOADER_APP_ROLLBACK_ENABLE`; wymaga bootloadera z tej wersji lub n
 USB/UART). Odpowiedzi: `200` — wgrane, restart; `401` — złe hasło (każda próba ~2 s); `400` — nie ten
 plik / inny układ; `411` — brak obrazu; `413` — obraz większy niż slot.
 
+**Zmiana ustawień przez sieć** (broker MQTT, WiFi itd. bez USB): zbuduj nowy obraz ustawień
+(`mknvs.py`, zob. [Wgrywanie z linii poleceń](#wgrywanie-z-linii-poleceń), krok 2 — z **wszystkimi** wartościami, bo obraz zastępuje całą
+partycję `cfg`, także z `--ota-pass`) i wyślij go na ten sam adres z tym samym hasłem:
+
+```bash
+curl -u ota:HASLO --data-binary @cfg.bin http://IP_CLU:8080/cfg
+```
+
+CLU zapisuje partycję `cfg` i restartuje się. Obraz musi mieć dokładnie rozmiar partycji (12 KB, tak
+jak z `mknvs.py`) i zawierać `ota_pass` (8..64 bajty); inaczej odpowiedź to `400`, a poprzednie ustawienia
+zostają przywrócone. Nowe hasło obowiązuje po restarcie. Plain HTTP: hasło i ustawienia płyną po LAN jawnym tekstem.
+
 **Z [flashera w przeglądarce](https://psobiech.github.io/opengr8on-clu-esp32/):** tryb **Przez sieć
 (OTA)** w kroku 3 (domyślnie nadal wgrywanie przez USB) — adres CLU i hasło OTA; przyjmuje pełny
-obraz z wydania (wycina z niego aplikację) albo `…-ota.bin`. CLU wysyła nagłówki
+obraz z wydania (wycina z niego aplikację) albo `…-ota.bin`; z zaznaczonym **Zapisz nowe ustawienia**
+wysyła same ustawienia (`POST /cfg`, bez firmware, plik z wydania niepotrzebny; zastępują wszystkie ustawienia
+na CLU, więc uzupełnij też WiFi i MQTT). CLU wysyła nagłówki
 CORS dla `CLU_OTA_CORS_ORIGIN` (domyślnie `https://psobiech.github.io`), ale strona HTTPS może połączyć się z
 adresem HTTP w sieci lokalnej tylko w przeglądarce z dostępem do sieci lokalnej (Chrome, po zgodzie
 użytkownika). Gdy połączenie zostanie zablokowane (Firefox, Safari, odmowa), flasher daje link do

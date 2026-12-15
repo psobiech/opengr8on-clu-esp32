@@ -19,7 +19,7 @@ static void check(const char *name, int cond)
 // ---------------------------------------------------------------- fake HTTP server
 static httpd_config_t s_hc;
 static esp_err_t s_start_rc = ESP_OK;
-static httpd_uri_t s_uris[4], s_uri; // all registered; s_uri = POST /ota
+static httpd_uri_t s_uris[8], s_uri, s_cfg_uri; // all registered; s_uri = POST /ota, s_cfg_uri = POST /cfg
 static int s_nuris;
 esp_err_t httpd_start(httpd_handle_t *h, const httpd_config_t *c)
 {
@@ -30,13 +30,13 @@ esp_err_t httpd_start(httpd_handle_t *h, const httpd_config_t *c)
 esp_err_t httpd_register_uri_handler(httpd_handle_t h, const httpd_uri_t *u)
 {
     s_uris[s_nuris++] = *u;
-    if (u->method == HTTP_POST) s_uri = *u;
+    if (u->method == HTTP_POST) (!strcmp(u->uri, "/cfg") ? &s_cfg_uri : &s_uri)[0] = *u;
     return ESP_OK;
 }
 
 static const char *s_auth;      // Authorization header, NULL = absent
 static const char *s_body;      // request body
-static size_t s_body_pos;
+static size_t s_body_pos, s_body_size; // s_body_size 0 = NUL-terminated text
 static int s_script[16], s_nscript; // per recv call: >0 = max bytes, HTTPD_SOCK_ERR_* = error
 static int s_recv_calls;
 esp_err_t httpd_req_get_hdr_value_str(httpd_req_t *r, const char *field, char *val, size_t len)
@@ -57,7 +57,7 @@ int httpd_req_recv(httpd_req_t *r, char *buf, size_t len)
     if (step <= 0) {
         return step;
     }
-    size_t avail = strlen(s_body) - s_body_pos;
+    size_t avail = (s_body_size ? s_body_size : strlen(s_body)) - s_body_pos;
     size_t n = (size_t)step < len ? (size_t)step : len;
     n = n < avail ? n : avail;
     memcpy(buf, s_body + s_body_pos, n);
@@ -157,6 +157,47 @@ const esp_app_desc_t *esp_app_get_description(void) { return &s_run_desc; }
 void vTaskDelay(TickType_t t) { s_delayed += t; }
 void esp_restart(void) { s_restarts++; }
 
+// "cfg" partition: 32 bytes of flash. Fake NVS content: byte 0 = length of the ota_pass string, 0 = none.
+static esp_partition_t s_cfg_part = {.label = "cfg", .size = 32};
+static bool s_have_cfg = true;
+static uint8_t s_cfg_flash[32];
+static esp_err_t s_cfg_read_rc, s_cfg_erase_rc, s_cfg_write_rc, s_nvs_init_rc;
+static int s_cfg_write_calls, s_nvs_deinits, s_nvs_inits, s_cfg_write_fail_at; // fail the Nth write (1-based), 0 = never
+const esp_partition_t *esp_partition_find_first(esp_partition_type_t t, esp_partition_subtype_t st, const char *label)
+{
+    return s_have_cfg && t == ESP_PARTITION_TYPE_DATA && st == ESP_PARTITION_SUBTYPE_DATA_NVS && !strcmp(label, "cfg")
+               ? &s_cfg_part : NULL;
+}
+esp_err_t esp_partition_read(const esp_partition_t *p, size_t off, void *dst, size_t n)
+{
+    if (s_cfg_read_rc == ESP_OK) memcpy(dst, s_cfg_flash + off, n);
+    return s_cfg_read_rc;
+}
+esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t off, size_t n)
+{
+    if (s_cfg_erase_rc == ESP_OK) memset(s_cfg_flash + off, 0xFF, n);
+    return s_cfg_erase_rc;
+}
+esp_err_t esp_partition_write(const esp_partition_t *p, size_t off, const void *src, size_t n)
+{
+    if (++s_cfg_write_calls == s_cfg_write_fail_at) return ESP_FAIL;
+    if (s_cfg_write_rc == ESP_OK) memcpy(s_cfg_flash + off, src, n);
+    return s_cfg_write_rc;
+}
+esp_err_t nvs_flash_deinit_partition(const char *part) { s_nvs_deinits++; return ESP_OK; }
+esp_err_t nvs_flash_init_partition(const char *part) { s_nvs_inits++; return s_nvs_init_rc; }
+esp_err_t nvs_open_from_partition(const char *part, const char *ns, nvs_open_mode_t mode, nvs_handle_t *h)
+{
+    return s_nvs_init_rc == ESP_OK && !strcmp(part, "cfg") && !strcmp(ns, "cfg") && mode == NVS_READONLY ? ESP_OK : ESP_FAIL;
+}
+void nvs_close(nvs_handle_t h) {}
+esp_err_t nvs_get_str(nvs_handle_t h, const char *key, char *v, size_t *len)
+{
+    if (strcmp(key, "ota_pass") || !s_cfg_flash[0] || s_cfg_flash[0] == 0xFF) return ESP_ERR_NVS_NOT_FOUND;
+    *len = (size_t)s_cfg_flash[0] + 1;
+    return ESP_OK;
+}
+
 // Confirmation timer and restart hook: the test fires them itself.
 static int64_t s_uptime_us;
 int64_t esp_timer_get_time(void) { return s_uptime_us; }
@@ -189,7 +230,7 @@ static void confirm_reset(void)
 // "Basic " + base64("ota:secret123")
 #define GOOD "Basic b3RhOnNlY3JldDEyMw=="
 
-static esp_err_t post(const char *auth, const char *body, size_t content_len)
+static esp_err_t post_to(esp_err_t (*handler)(httpd_req_t *), const char *auth, const char *body, size_t content_len)
 {
     s_auth = auth;
     s_body = body;
@@ -200,8 +241,22 @@ static esp_err_t post(const char *auth, const char *body, size_t content_len)
     s_restarts = s_aborts = 0;
     s_boot = NULL;
     httpd_req_t r = {.content_len = content_len};
-    esp_err_t rc = s_uri.handler(&r);
+    esp_err_t rc = handler(&r);
     s_nscript = 0;
+    return rc;
+}
+
+static esp_err_t post(const char *auth, const char *body, size_t content_len)
+{
+    return post_to(s_uri.handler, auth, body, content_len);
+}
+
+static esp_err_t post_cfg(const char *auth, const char *body, size_t content_len)
+{
+    s_cfg_write_calls = s_nvs_deinits = s_nvs_inits = 0;
+    s_body_size = content_len; // binary images: may contain NUL bytes
+    esp_err_t rc = post_to(s_cfg_uri.handler, auth, body, content_len);
+    s_body_size = 0;
     return rc;
 }
 
@@ -229,11 +284,13 @@ int main(void)
           clu_ota_start(&(clu_ota_cfg_t){.port = 8080, .password = "secret123", .cors_origin = longo}) &&
               !s_origin[0]);
     s_nuris = 0;
-    check("valid password: server on the port, POST /ota + OPTIONS /ota + GET / registered",
+    check("valid password: server on the port, POST /ota + OPTIONS /ota + GET / + POST /cfg + OPTIONS /cfg registered",
           clu_ota_start(&(clu_ota_cfg_t){.port = 8080, .password = "secret123"}) && s_hc.server_port == 8080 &&
-              s_hc.max_open_sockets == 2 && s_hc.max_uri_handlers == 3 && s_hc.lru_purge_enable &&
+              s_hc.max_open_sockets == 2 && s_hc.max_uri_handlers == 5 && s_hc.lru_purge_enable &&
               s_uri.method == HTTP_POST && !strcmp(s_uri.uri, "/ota") && s_uri.handler == ota_post &&
-              s_nuris == 3 && s_uris[1].method == HTTP_OPTIONS && s_uris[1].handler == ota_options &&
+              s_nuris == 5 && s_uris[3].method == HTTP_POST && !strcmp(s_uris[3].uri, "/cfg") &&
+              s_cfg_uri.handler == cfg_post && s_uris[4].method == HTTP_OPTIONS && !strcmp(s_uris[4].uri, "/cfg") &&
+              s_uris[4].handler == ota_options && s_uris[1].method == HTTP_OPTIONS && s_uris[1].handler == ota_options &&
               s_uris[2].method == HTTP_GET && !strcmp(s_uris[2].uri, "/") && s_uris[2].handler == ota_page);
 
     // ---- page and preflight
@@ -242,7 +299,7 @@ int main(void)
     check("GET /: HTML page with the escaped running version, not cached",
           ota_page(&gr) == ESP_OK && !strcmp(s_type, "text/html; charset=utf-8") && strstr(s_hdrs, "Cache-Control;") &&
               strstr(s_page, "Running: <b>v1?2?x?y?z</b>") && strstr(s_page, "fetch") == NULL &&
-              strstr(s_page, "'/ota'") && s_chunks_end == 1);
+              strstr(s_page, "'/ota'") && strstr(s_page, "'/cfg'") && strstr(s_page, "12288") && s_chunks_end == 1);
     strcpy(s_run_desc.version, "1.0.0");
     s_hdrs[0] = s_resp[0] = s_status[0] = 0;
     check("OPTIONS without CORS origin: 204, no CORS headers",
@@ -345,6 +402,63 @@ int main(void)
           post(GOOD, img, isz) == ESP_OK && s_flash_len == isz && s_recv_calls == (int)(isz / OTA_BUF) &&
               s_restarts == 1);
     free(img);
+
+    // ---- settings update (POST /cfg)
+    // images are 32 bytes (the fake partition); byte 0 = ota_pass length in the fake NVS
+    static const char CFG_OLD[33] = "\x09" "old-settings-old-settings-xx";
+    static const char CFG_NEW[33] = "\x0a" "new-settings-new-settings-xx";
+    static const char CFG_NO_PASS[33] = "\x00" "no-ota-pass-no-ota-pass-xxxxx";
+    static const char CFG_SHORT_PASS[33] = "\x07" "short-pass-short-pass-xxxxx";
+    static const char CFG_LONG_PASS[33] = "\x41" "long-pass-long-pass-xxxxxxxxx";
+    memcpy(s_cfg_flash, CFG_OLD, 32);
+    check("POST /cfg without a password: 401, 2 s penalty, flash untouched",
+          post_cfg(NULL, CFG_NEW, 32) == ESP_FAIL && !strncmp(s_status, "401", 3) && s_delayed == OTA_FAIL_DELAY_MS &&
+              !s_cfg_write_calls && !memcmp(s_cfg_flash, CFG_OLD, 32));
+    s_have_cfg = false;
+    check("no cfg partition: 404", post_cfg(GOOD, CFG_NEW, 32) == ESP_FAIL && !strncmp(s_status, "404", 3));
+    s_have_cfg = true;
+    check("image of the wrong size: 400 naming the size, nothing read",
+          post_cfg(GOOD, CFG_NEW, 31) == ESP_FAIL && !strncmp(s_status, "400", 3) && strstr(s_resp, "exactly 32 bytes") &&
+              s_recv_calls == 0 && !s_cfg_write_calls);
+    check("empty body: 400", post_cfg(GOOD, "", 0) == ESP_FAIL && !strncmp(s_status, "400", 3));
+    check("good image: partition replaced (NVS closed, erased, written, reopened), 200, restart after the reply",
+          post_cfg(GOOD, CFG_NEW, 32) == ESP_OK && !memcmp(s_cfg_flash, CFG_NEW, 32) && s_cfg_write_calls == 1 &&
+              s_nvs_deinits == 1 && s_nvs_inits == 1 && !s_status[0] && !strcmp(s_resp, "OK, restarting\n") &&
+              s_restarts == 1 && s_delayed == OTA_REBOOT_DELAY_MS && !strcmp(s_acao, "https://example.github.io"));
+    memcpy(s_cfg_flash, CFG_OLD, 32);
+    s_nscript = 2;
+    s_script[0] = 10;
+    s_script[1] = HTTPD_SOCK_ERR_FAIL;
+    check("upload interrupted: 500, flash untouched, no restart",
+          post_cfg(GOOD, CFG_NEW, 32) == ESP_FAIL && !strncmp(s_status, "500", 3) && !s_cfg_write_calls &&
+              !memcmp(s_cfg_flash, CFG_OLD, 32) && !s_restarts);
+    s_cfg_read_rc = ESP_FAIL;
+    check("old settings unreadable: 500, flash untouched",
+          post_cfg(GOOD, CFG_NEW, 32) == ESP_FAIL && !strncmp(s_status, "500", 3) && !s_cfg_write_calls &&
+              !memcmp(s_cfg_flash, CFG_OLD, 32));
+    s_cfg_read_rc = ESP_OK;
+    const char *bad_images[] = {CFG_NO_PASS, CFG_SHORT_PASS, CFG_LONG_PASS};
+    const char *bad_names[] = {"no ota_pass", "ota_pass shorter than 8", "ota_pass longer than 64"};
+    for (size_t i = 0; i < 3; i++) {
+        char name[96];
+        snprintf(name, sizeof name, "image with %s: 400, old settings written back, no restart", bad_names[i]);
+        check(name, post_cfg(GOOD, bad_images[i], 32) == ESP_FAIL && !strncmp(s_status, "400", 3) &&
+                        strstr(s_resp, "old settings restored") && !memcmp(s_cfg_flash, CFG_OLD, 32) &&
+                        s_cfg_write_calls == 2 && !s_restarts);
+    }
+    s_nvs_init_rc = ESP_FAIL;
+    check("image that is not NVS (reopening fails): 400, old settings written back",
+          post_cfg(GOOD, CFG_NEW, 32) == ESP_FAIL && !strncmp(s_status, "400", 3) && !memcmp(s_cfg_flash, CFG_OLD, 32) &&
+              s_cfg_write_calls == 2 && !s_restarts);
+    s_nvs_init_rc = ESP_OK;
+    s_cfg_write_fail_at = 1;
+    check("flash write failure: 500, old settings written back, no restart",
+          post_cfg(GOOD, CFG_NEW, 32) == ESP_FAIL && !strncmp(s_status, "500", 3) && !memcmp(s_cfg_flash, CFG_OLD, 32) &&
+              s_cfg_write_calls == 2 && !s_restarts);
+    s_cfg_write_fail_at = 0;
+    check("password check by the page for /cfg: wrong password (ota:secret124): 401",
+          post_cfg("Basic b3RhOnNlY3JldDEyNA==", CFG_NEW, 32) == ESP_FAIL && !strncmp(s_status, "401", 3) &&
+              !s_cfg_write_calls);
 
     // ---- rollback confirmation
     confirm_reset();

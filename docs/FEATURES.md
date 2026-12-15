@@ -173,6 +173,8 @@ Szczegóły: [Budowanie i wgrywanie](../README.md#budowanie-i-wgrywanie).
   `tools/mknvs.py` albo flashera.
 - Aktualizacja przez sieć (OTA): HTTP z hasłem, strona `http://IP_CLU:8080/`, `curl`, flasher
   (CORS); weryfikacja obrazu (układ, SHA-256, nazwa projektu).
+- Zmiana ustawień przez sieć: `POST /cfg` z obrazem `cfg.bin` (to samo hasło co OTA); obraz bez
+  poprawnego `ota_pass` jest odrzucany, a poprzednie ustawienia wracają.
 - Automatyczne cofnięcie nieudanej aktualizacji (brak adresu IP albo awaria w ciągu 60 s).
 - Wybór płytki w menuconfig (`CLU_BOARD`) ustawia piny i sprzęt; profil Custom dla własnych płytek.
 

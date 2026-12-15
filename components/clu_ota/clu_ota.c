@@ -1,9 +1,11 @@
 /**
  * @file clu_ota.c
- * @brief Password-protected firmware update over HTTP (POST /ota) and rollback confirmation.
+ * @brief Password-protected firmware update over HTTP (POST /ota), settings update (POST /cfg)
+ * and rollback confirmation.
  */
 #include "clu_ota.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -12,10 +14,13 @@
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "esp_partition.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "nvs.h"
+#include "nvs_flash.h"
 #include "ota_page.h"
 
 static const char *TAG = "clu_ota";
@@ -28,6 +33,8 @@ static const char *TAG = "clu_ota";
 #define OTA_RECV_RETRIES 3       // consecutive receive timeouts tolerated
 #define OTA_LOG_STEP (256 * 1024)
 #define OTA_CONFIRM_UPTIME_US (60 * 1000000LL) // a new image must run this long (network up) to be kept
+#define CFG_PART "cfg" // provisioning partition and its namespace (tools/mknvs.py, clu_state.c)
+#define CFG_PASS_KEY "ota_pass"
 
 static char s_pass[OTA_PASS_MAX + 1];
 static esp_timer_handle_t s_confirm_timer; // clu_ota_confirm() armed: marks the image valid when it fires
@@ -37,6 +44,10 @@ static bool pending_verify(void);
 static void confirm_timer_expired(void *arg);
 static void confirm_on_restart(void);
 static void mark_valid(const char *why);
+static esp_err_t cfg_post(httpd_req_t *req);
+static esp_err_t cfg_sink(void *context, const void *data, size_t data_length);
+static bool cfg_image_valid(void);
+static esp_err_t cfg_flash(const esp_partition_t *cfg_part, const void *image);
 
 /** @brief Value of one base64 character, -1 when not in the alphabet. */
 static int b64_val(char character)
@@ -127,8 +138,11 @@ static esp_err_t reply(httpd_req_t *req, const char *status, const char *msg)
     return ESP_FAIL; // errors close the connection (any unread body is dropped with it)
 }
 
-/** @brief Receive the body into the OTA handle. */
-static esp_err_t receive(httpd_req_t *req, esp_ota_handle_t ota_handle)
+/** @brief Consumer of the received body, called in order with consecutive pieces. */
+typedef esp_err_t (*body_sink_t)(void *context, const void *data, size_t data_length);
+
+/** @brief Receive the whole body, handing it piece by piece to @p sink. */
+static esp_err_t receive(httpd_req_t *req, body_sink_t sink, void *sink_context)
 {
     char *buf = malloc(OTA_BUF);
     if (!buf) {
@@ -148,7 +162,7 @@ static esp_err_t receive(httpd_req_t *req, esp_ota_handle_t ota_handle)
             break;
         }
         timeouts = 0;
-        err = esp_ota_write(ota_handle, buf, (size_t)received_count);
+        err = sink(sink_context, buf, (size_t)received_count);
         left -= (size_t)received_count;
         if (req->content_len - left >= next_log) {
             ESP_LOGI(TAG, "%u / %u bytes", (unsigned)(req->content_len - left), (unsigned)req->content_len);
@@ -157,6 +171,12 @@ static esp_err_t receive(httpd_req_t *req, esp_ota_handle_t ota_handle)
     }
     free(buf);
     return err;
+}
+
+/** @brief receive() sink: write to the OTA handle. */
+static esp_err_t ota_sink(void *context, const void *data, size_t data_length)
+{
+    return esp_ota_write(*(esp_ota_handle_t *)context, data, data_length);
 }
 
 /** @brief POST /ota: authenticate, write the image to the next slot, verify, boot it. */
@@ -186,7 +206,7 @@ static esp_err_t ota_post(httpd_req_t *req)
         ESP_LOGE(TAG, "esp_ota_begin: %s", esp_err_to_name(err));
         return reply(req, "500 Internal Server Error", "cannot start the update\n");
     }
-    err = receive(req, ota_handle);
+    err = receive(req, ota_sink, &ota_handle);
     if (err != ESP_OK) {
         esp_ota_abort(ota_handle);
         ESP_LOGE(TAG, "update failed: %s", esp_err_to_name(err));
@@ -219,7 +239,7 @@ static esp_err_t ota_post(httpd_req_t *req)
 }
 
 /**
- * @brief OPTIONS /ota: CORS preflight (Authorization and Content-Type are not "simple"). Also
+ * @brief OPTIONS /ota and /cfg: CORS preflight (Authorization and Content-Type are not "simple"). Also
  * answers Chrome's local / private network access check for pages served over HTTPS.
  */
 static esp_err_t ota_options(httpd_req_t *req)
@@ -277,7 +297,7 @@ bool clu_ota_start(const clu_ota_cfg_t *cfg)
     httpd_config_t server_config = HTTPD_DEFAULT_CONFIG();
     server_config.server_port = cfg->port;
     server_config.max_open_sockets = 2;
-    server_config.max_uri_handlers = 3;
+    server_config.max_uri_handlers = 5;
     server_config.lru_purge_enable = true;
     server_config.recv_wait_timeout = 10;
     server_config.stack_size = 6144;
@@ -291,11 +311,13 @@ bool clu_ota_start(const clu_ota_cfg_t *cfg)
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},
         {.uri = "/ota", .method = HTTP_OPTIONS, .handler = ota_options},
         {.uri = "/", .method = HTTP_GET, .handler = ota_page},
+        {.uri = "/cfg", .method = HTTP_POST, .handler = cfg_post},
+        {.uri = "/cfg", .method = HTTP_OPTIONS, .handler = ota_options},
     };
     for (size_t i = 0; i < sizeof uris / sizeof uris[0]; i++) {
         httpd_register_uri_handler(srv, &uris[i]);
     }
-    ESP_LOGI(TAG, "network updates on: http://<CLU IP>:%u/ (page), POST /ota", (unsigned)cfg->port);
+    ESP_LOGI(TAG, "network updates on: http://<CLU IP>:%u/ (page), POST /ota, POST /cfg", (unsigned)cfg->port);
     return true;
 }
 
@@ -347,4 +369,96 @@ static void mark_valid(const char *why)
     if (pending_verify() && esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
         ESP_LOGW(TAG, "new firmware confirmed (%s): no rollback", why);
     }
+}
+
+/** @brief POST /cfg: authenticate, replace the "cfg" partition with the uploaded image, restart. */
+static esp_err_t cfg_post(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        ESP_LOGW(TAG, "settings update refused: wrong or missing password");
+        vTaskDelay(pdMS_TO_TICKS(OTA_FAIL_DELAY_MS));
+        return reply(req, "401 Unauthorized", "wrong or missing password\n");
+    }
+    const esp_partition_t *cfg_part =
+        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, CFG_PART);
+    if (!cfg_part) {
+        return reply(req, "404 Not Found", "no cfg partition\n");
+    }
+    if (req->content_len != cfg_part->size) {
+        char message[96];
+        snprintf(message, sizeof message, "send the cfg image (tools/mknvs.py) as the body, exactly %u bytes\n",
+                 (unsigned)cfg_part->size);
+        return reply(req, "400 Bad Request", message);
+    }
+    // the new image, and the old one to put back when the new one is not usable
+    uint8_t *new_image = malloc(cfg_part->size), *old_image = malloc(cfg_part->size);
+    if (!new_image || !old_image) {
+        free(new_image);
+        free(old_image);
+        return reply(req, "500 Internal Server Error", "out of memory\n");
+    }
+    uint8_t *write_position = new_image;
+    const char *failure_status = NULL, *failure_message = NULL;
+    if (receive(req, cfg_sink, &write_position) != ESP_OK) {
+        failure_status = "500 Internal Server Error";
+        failure_message = "upload failed\n";
+    } else if (esp_partition_read(cfg_part, 0, old_image, cfg_part->size) != ESP_OK) {
+        failure_status = "500 Internal Server Error";
+        failure_message = "cannot read the cfg partition\n";
+    } else if (cfg_flash(cfg_part, new_image) != ESP_OK) {
+        cfg_flash(cfg_part, old_image);
+        failure_status = "500 Internal Server Error";
+        failure_message = "cfg partition write failed (old settings restored)\n";
+    } else if (!cfg_image_valid()) {
+        // not a settings image, or one without a usable ota_pass: the CLU would be left without OTA
+        cfg_flash(cfg_part, old_image);
+        failure_status = "400 Bad Request";
+        failure_message = "not a valid cfg image with an ota_pass of 8..64 bytes (old settings restored)\n";
+    }
+    free(new_image);
+    free(old_image);
+    if (failure_status) {
+        ESP_LOGE(TAG, "settings update failed: %s", failure_message);
+        return reply(req, failure_status, failure_message);
+    }
+    ESP_LOGW(TAG, "settings written to \"%s\", restarting", CFG_PART);
+    cors(req);
+    httpd_resp_sendstr(req, "OK, restarting\n");
+    vTaskDelay(pdMS_TO_TICKS(OTA_REBOOT_DELAY_MS));
+    esp_restart();
+    return ESP_OK;
+}
+
+/** @brief receive() sink: append to the RAM buffer of the settings image. */
+static esp_err_t cfg_sink(void *context, const void *data, size_t data_length)
+{
+    uint8_t **write_position = context;
+    memcpy(*write_position, data, data_length);
+    *write_position += data_length;
+    return ESP_OK;
+}
+
+/** @brief Erase the cfg partition, write @p image to it and open it as NVS again. */
+static esp_err_t cfg_flash(const esp_partition_t *cfg_part, const void *image)
+{
+    nvs_flash_deinit_partition(CFG_PART); // clu_state may have it open
+    esp_err_t err = esp_partition_erase_range(cfg_part, 0, cfg_part->size);
+    if (err == ESP_OK) {
+        err = esp_partition_write(cfg_part, 0, image, cfg_part->size);
+    }
+    nvs_flash_init_partition(CFG_PART); // a bad image fails here and in cfg_image_valid()
+    return err;
+}
+
+/** @brief The cfg partition is valid NVS with an ota_pass the HTTP server would accept. */
+static bool cfg_image_valid(void)
+{
+    nvs_handle_t nvs_handle;
+    if (nvs_open_from_partition(CFG_PART, CFG_PART, NVS_READONLY, &nvs_handle) != ESP_OK) {
+        return false;
+    }
+    size_t value_size = 0; // with the terminating NUL
+    esp_err_t err = nvs_get_str(nvs_handle, CFG_PASS_KEY, NULL, &value_size);
+    nvs_close(nvs_handle);
+    return err == ESP_OK && value_size - 1 >= OTA_PASS_MIN && value_size - 1 <= OTA_PASS_MAX;
 }

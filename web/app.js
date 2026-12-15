@@ -129,34 +129,26 @@ const modeRadio = (modeName) => document.querySelector(`input[name=mode][value=$
 
 /**
  * Which modes are possible: an application-only image can only go over the network (OTA is the
- * only mode; new settings are unticked, their values stay in the form), and the network update
- * cannot write settings (no OTA with new settings). A mode that becomes impossible is replaced
- * (OTA for an application image, else settings only).
+ * only mode). A mode that becomes impossible is replaced (OTA for an application image, else
+ * settings only).
  */
 function syncModeAvailability() {
   const appOnly = !!image?.appOnly;
-  if (appOnly) $("write-cfg").checked = false;
   for (const m of ["install", "update", "settings"]) modeRadio(m).disabled = appOnly;
-  modeRadio("ota").disabled = writeCfg();
-  $("ota-mode-hint").hidden = !writeCfg();
   const cur = document.querySelector("input[name=mode]:checked");
   if (cur.disabled) modeRadio(appOnly ? "ota" : "settings").checked = true;
 }
 
 /**
- * Fields editable only with "Write new settings" checked (download stays available). The network
- * update cannot write settings: in OTA mode step 2 is off, and with new settings OTA is off.
+ * Fields editable only with "Write new settings" checked (download stays available). Over the
+ * network, new settings are sent alone (POST /cfg), without a firmware image.
  */
 function syncWriteCfg() {
   syncModeAvailability();
-  const ota = otaMode();
-  const write = writeCfg() && !ota;
-  $("write-cfg").disabled = ota;
-  $("download").disabled = ota;
+  const write = writeCfg();
   for (const fs of form.querySelectorAll(".cfg-fields")) fs.disabled = !write;
-  $("cfg-keep-hint").hidden = write || ota;
-  $("cfg-ota-hint").hidden = !ota;
-  $("s2").classList.toggle("off", ota);
+  $("cfg-keep-hint").hidden = write;
+  $("cfg-ota-hint").hidden = !(write && otaMode());
 }
 /** Random identity in the firmware's own format (main/clu_state.c): SN 31-bit non-zero, PIN 8 x A-Z0-9. */
 function randomSn() {
@@ -177,12 +169,19 @@ function randomPin() {
 
 $("write-cfg").addEventListener("change", () => {
   syncMode();
-  if (!writeCfg()) return;
+  if (!writeCfg() || otaMode()) return; // over the network an empty SN / PIN keeps the device's own
   // pre-generate a missing identity so the user sees (and can note) SN and PIN before flashing
   let filled = false;
   if (!form.elements.sn.value) { form.elements.sn.value = randomSn(); filled = true; }
   if (!form.elements.pin.value) { form.elements.pin.value = randomPin(); filled = true; }
   if (filled) form.dispatchEvent(new Event("input")); // validate + remember the SN
+});
+
+// new identity on request (over the network the fields stay empty: the CLU keeps its own)
+$("randomize").addEventListener("click", () => {
+  form.elements.sn.value = randomSn();
+  form.elements.pin.value = randomPin();
+  form.dispatchEvent(new Event("input"));
 });
 
 function checkSettings() {
@@ -328,31 +327,44 @@ function otaFallback(base, app) {
 }
 
 /**
- * Upload the application image to a running CLU (POST /ota). The page is HTTPS and the CLU plain
- * HTTP on the LAN: only browsers with local network access (Chrome, after the user allows it) let
- * the request through; otherwise the CLU's own upload page is offered.
+ * Send to a running CLU: the application image (POST /ota), or with "Write new settings" the
+ * settings image alone (POST /cfg). The page is HTTPS and the CLU plain HTTP on the LAN: only
+ * browsers with local network access (Chrome, after the user allows it) let the request through;
+ * otherwise the CLU's own upload page is offered (firmware only).
  */
 async function otaFlash() {
-  if (!image) throw new UiError("err_select_fw");
+  const withCfg = writeCfg();
+  if (!withCfg && !image) throw new UiError("err_select_fw");
   const base = cluBase(otaHost.value);
   if (!base) throw new UiError("err_clu_addr");
   const password = $("ota-pw").value;
   const passwordLength = new TextEncoder().encode(password).length;
   if (passwordLength < 8 || passwordLength > 64) throw new UiError("err_ota_pass");
-  let app;
-  try {
-    app = appImage(image.bytes, image.parts);
-  } catch (error) {
-    throw new UiError(error.message);
+  let body, path, passwordOkStatus; // the empty probe request: its status when the password is right
+  if (withCfg) {
+    if (!checkSettings()) return;
+    // the CLU needs an OTA password in the new settings: keep the current one unless a new one is typed
+    const values = settings();
+    body = buildCfgImage({ ...values, ota_pass: values.ota_pass || password });
+    path = "/cfg";
+    passwordOkStatus = 400; // size check comes after the password check
+  } else {
+    try {
+      body = appImage(image.bytes, image.parts);
+    } catch (error) {
+      throw new UiError(error.message);
+    }
+    path = "/ota";
+    passwordOkStatus = 411;
   }
 
   logEl.textContent = "";
   $("ota-fallback").hidden = true;
   const auth = basicAuth(password);
-  const post = (body) => fetch(`${base}/ota`, {
+  const post = (requestBody) => fetch(`${base}${path}`, {
     method: "POST",
     headers: { Authorization: auth, "Content-Type": "application/octet-stream" },
-    body,
+    body: requestBody,
     cache: "no-store",
     targetAddressSpace: "local", // Chrome local network access; ignored elsewhere
   });
@@ -362,23 +374,24 @@ async function otaFlash() {
     log(t("log_ota_check", { base }));
     let response;
     try {
-      response = await post(new Uint8Array(0)); // password check: 411 = right, 401 = wrong
+      response = await post(new Uint8Array(0)); // password check
     } catch {
       log(t("log_ota_blocked"));
-      otaFallback(base, app);
+      if (withCfg) throw new UiError("err_cfg_blocked");
+      otaFallback(base, body);
       return;
     }
     if (response.status === 401) throw new UiError("err_ota_auth");
-    if (response.status !== 411) throw new UiError("err_ota_unexpected", { status: response.status });
-    log(t("log_ota_upload", { size: (app.length / 1048576).toFixed(2) }));
+    if (response.status !== passwordOkStatus) throw new UiError("err_ota_unexpected", { status: response.status });
+    log(t(withCfg ? "log_cfg_upload" : "log_ota_upload", { size: (body.length / 1048576).toFixed(2) }));
     try {
-      response = await post(app);
+      response = await post(body);
     } catch {
       throw new UiError("err_ota_lost");
     }
     const text = (await response.text().catch(() => "")).trim();
     if (!response.ok) throw new UiError("err_ota_status", { status: response.status, text });
-    log(`\n${t("done_ota", { base })}`);
+    log(`\n${t(withCfg ? "done_cfg_net" : "done_ota", { base })}`);
   } finally {
     progress.hidden = true;
     progress.value = 0;
@@ -432,7 +445,7 @@ function syncMode() {
   $("ota-net").hidden = !ota;
   $("boot-hint").hidden = ota;
   $("ota-fallback").hidden ||= !ota;
-  btn.dataset.i18n = ota ? "ota_btn" : "flash_btn";
+  btn.dataset.i18n = ota ? (writeCfg() ? "ota_cfg_btn" : "ota_btn") : "flash_btn";
   btn.textContent = t(btn.dataset.i18n);
   btn.disabled = !ota && !hasSerial;
   // the UART log needs the board on USB: off (and closed) for the network update

@@ -4,10 +4,7 @@
 #include <stdint.h>
 #include "esp_app_desc.h"
 #include "esp_err.h"
-typedef struct {
-    const char *label;
-    uint32_t size;
-} esp_partition_t;
+#include "esp_partition.h"
 typedef uint32_t esp_ota_handle_t;
 typedef enum {
     ESP_OTA_IMG_NEW, ESP_OTA_IMG_PENDING_VERIFY, ESP_OTA_IMG_VALID, ESP_OTA_IMG_INVALID, ESP_OTA_IMG_ABORTED,

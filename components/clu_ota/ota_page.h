@@ -4,8 +4,9 @@
  * so it works from any browser without CORS or mixed-content issues). The running firmware
  * version goes between OTA_PAGE_HEAD and OTA_PAGE_TAIL.
  *
- * The page first sends an empty POST /ota to check the password (401 = wrong, 411 = right), so a
- * wrong password is reported before the image is uploaded.
+ * A 12288-byte file is a settings image (cfg.bin from tools/mknvs.py) and goes to POST /cfg, any
+ * other file is the application image for POST /ota. The page first sends an empty POST to check
+ * the password (401 = wrong), so a wrong password is reported before the image is uploaded.
  */
 #pragma once
 
@@ -25,6 +26,7 @@ static const char OTA_PAGE_HEAD[] =
 static const char OTA_PAGE_TAIL[] =
     "</b></p><form id=\"f\">"
     "<label>Application image <small>(opengr8on-clu-&lt;board&gt;-&lt;version&gt;-ota.bin from the release)</small>"
+    "<br><small>or a settings image (cfg.bin, 12288 bytes, replaces all settings)</small>"
     "<input type=\"file\" id=\"img\" accept=\".bin\" required></label>"
     "<label>OTA password<input type=\"password\" id=\"pw\" required minlength=\"8\" maxlength=\"64\" "
     "autocomplete=\"current-password\"></label><button id=\"go\">Update</button></form>"
@@ -32,19 +34,21 @@ static const char OTA_PAGE_TAIL[] =
     "<script>"
     "const $=i=>document.getElementById(i);"
     "const say=(t,c)=>{$('msg').textContent=t;$('msg').className=c||'';};"
-    "const post=(auth,body,prog)=>new Promise(res=>{const x=new XMLHttpRequest();x.open('POST','/ota');"
+    "const post=(path,auth,body,prog)=>new Promise(res=>{const x=new XMLHttpRequest();x.open('POST',path);"
     "x.setRequestHeader('Authorization',auth);x.setRequestHeader('Content-Type','application/octet-stream');"
     "if(prog)x.upload.onprogress=e=>{if(e.lengthComputable)prog(e.loaded/e.total);};"
     "x.onload=()=>res({s:x.status,t:x.responseText});x.onerror=()=>res({s:0,t:''});x.send(body);});"
     "$('f').onsubmit=async e=>{e.preventDefault();const file=$('img').files[0];if(!file)return;"
     "const pt=new Uint8Array(await file.slice(0x8000,0x8022).arrayBuffer());"
     "if(pt[0]===0xaa&&pt[1]===0x50&&pt[32]===0xaa&&pt[33]===0x50){say(file.name+' is the full flash image (USB install): pick the -ota.bin image.','bad');return;}"
+    "const path=file.size===12288?'/cfg':'/ota';"
     "const auth='Basic '+btoa(String.fromCharCode(...new TextEncoder().encode('ota:'+$('pw').value)));"
     "$('go').disabled=true;say('Checking the password\\u2026');"
-    "let r=await post(auth,null);"
+    "let r=await post(path,auth,null);"
     "if(r.s===401){say('Wrong password.','bad');$('go').disabled=false;return;}"
     "$('p').hidden=false;$('p').value=0;say('Uploading '+file.name+'\\u2026');"
-    "r=await post(auth,file,v=>$('p').value=v);"
-    "if(r.s===200){say('Written. The CLU is restarting: reload this page in ~20 s to see the new version.','ok');return;}"
+    "r=await post(path,auth,file,v=>$('p').value=v);"
+    "if(r.s===200){say(path==='/cfg'?'Settings written. The CLU is restarting: reload this page in ~20 s.':"
+    "'Written. The CLU is restarting: reload this page in ~20 s to see the new version.','ok');return;}"
     "say(r.s?r.s+': '+r.t:'Connection lost (wrong file or image too large?).','bad');$('go').disabled=false;};"
     "</script></body></html>";

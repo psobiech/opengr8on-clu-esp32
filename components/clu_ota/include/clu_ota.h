@@ -1,6 +1,6 @@
 /**
  * @file clu_ota.h
- * @brief Password-protected firmware update over HTTP (POST /ota) and rollback confirmation.
+ * @brief Password-protected firmware update over HTTP (POST /ota), settings update (POST /cfg) and rollback confirmation.
  *
  * The application image (release asset opengr8on-clu-<board>-<version>-ota.bin = the build's
  * opengr8on_clu_esp32.bin, not the merged full image) is streamed into the
@@ -8,6 +8,15 @@
  * firmware, made the boot partition, and the CLU restarts:
  *
  *     curl -u ota:PASSWORD --data-binary @opengr8on-clu-gate-v1.0.0-ota.bin http://CLU_IP:8080/ota
+ *
+ * POST /cfg replaces the settings partition "cfg" (the image tools/mknvs.py builds, exactly the
+ * partition size) and restarts, so the MQTT broker, WiFi etc. can be changed without USB:
+ *
+ *     curl -u ota:PASSWORD --data-binary @cfg.bin http://CLU_IP:8080/cfg
+ *
+ * The image must carry an ota_pass of 8..64 bytes (mknvs.py --ota-pass); otherwise the old
+ * settings are written back and the request fails, so a wrong image cannot lock updates out.
+ * The new password applies after the restart.
  *
  * GET / serves an upload page (same origin, any browser). With a CORS origin set, a page from that
  * origin (the hosted web flasher) may call POST /ota too, as far as the browser lets an HTTPS page
@@ -30,7 +39,7 @@ typedef struct {
 } clu_ota_cfg_t;
 
 /**
- * @brief Start the HTTP server with POST /ota (after esp_netif_init()).
+ * @brief Start the HTTP server with POST /ota and POST /cfg (after esp_netif_init()).
  *
  * @param cfg Configuration (the password is copied).
  * @return true when OTA updates are on; false without a (valid) password or when the server

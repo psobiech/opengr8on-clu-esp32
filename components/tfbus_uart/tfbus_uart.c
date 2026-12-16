@@ -160,6 +160,7 @@ typedef struct {
     size_t framed_bytes;   /**< Received bytes that formed frames (any frame, kept or not). */
     size_t echo_matched;   /**< Bytes of our own request seen back so far (auto-direction echo). */
     bool echo_done;        /**< Echo over (complete, mismatched or not expected). */
+    size_t handed_back;    /**< Held-back byte the broken echo returned to the parser (received, not echo). */
     bool late;             /**< Request timed out: frames still arriving are late replies, dropped. */
     uint8_t raw[24];       /**< First bytes received (broadcast diagnostics). */
     size_t raw_length;
@@ -368,6 +369,12 @@ static bool read_chunk(collect_t *collector, tfbus_rx_t *parser, int64_t deadlin
         }
     }
     size_t echo_length = skip_echo(collector, parser, chunk, (size_t)bytes_read);
+    // the handed-back byte arrived before this chunk's own bytes: wire order in raw
+    for (size_t i = 0; i < collector->handed_back && collector->raw_length < sizeof collector->raw; i++) {
+        collector->raw[collector->raw_length++] = collector->request_frame[i];
+    }
+    *received_total += collector->handed_back;
+    collector->handed_back = 0;
     const uint8_t *received = chunk + echo_length;
     size_t received_length = (size_t)bytes_read - echo_length;
     for (size_t i = 0; i < received_length && collector->raw_length < sizeof collector->raw; i++) {
@@ -408,15 +415,22 @@ static size_t drop_late_reply(collect_t *collector, tfbus_rx_t *parser)
  *
  * Plain UART mode (no DE pin) keeps receiving while we transmit, so an auto-direction transceiver
  * may hand our frame back ahead of the reply. Bytes equal to the request, in order, are echo. On
- * the first byte that differs the echo ends: the bytes held back so far go to @p parser after all
- * (a reply also starts with TFBUS_START).
+ * the first byte that differs the echo ends. A lone held-back TFBUS_START goes to @p parser after
+ * all and counts as received (collector->handed_back): a reply also starts with it, and without an
+ * echo it is the reply's first byte. Two or more held-back bytes (TFBUS_START, destination) are our
+ * own frame cut short: a reply goes to TFBUS_CLU_ADDR, never a request, so they cannot open one.
+ * They are dropped; in the parser a request type byte read as a frame length would hold back the
+ * reply behind them.
  */
 static size_t skip_echo(collect_t *collector, tfbus_rx_t *parser, const uint8_t *chunk, size_t chunk_length)
 {
     size_t echo_length = 0;
     while (!collector->echo_done && echo_length < chunk_length) {
         if (chunk[echo_length] != collector->request_frame[collector->echo_matched]) {
-            tfbus_rx_push(parser, collector->request_frame, collector->echo_matched, on_frame, collector);
+            if (collector->echo_matched == 1) {
+                tfbus_rx_push(parser, collector->request_frame, 1, on_frame, collector);
+                collector->handed_back = 1;
+            }
             collector->echo_done = true;
             if (!s_echo_reported && collector->echo_matched <= 1) { // a reply right away: no echo
                 s_echo_reported = true;

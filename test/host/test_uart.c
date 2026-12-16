@@ -462,6 +462,22 @@ int main(void)
     rx_at(100, f, dl);
     n = tfbus_uart_collect(f, dl, replies, 4, 1000, &garbled);
     check("auto-direction: only the echo -> 0, not garbled", n == 0 && !garbled);
+    reset();
+    const uint8_t ack_reply[] = {0xaa, 0x00, 0x01, 0xab};
+    const uint8_t stray_byte = 0x55;
+    rx_at(369000, ack_reply, sizeof ack_reply); // no echo: the reply's TFBUS_START is held back first
+    rx_at(577000, &stray_byte, 1);
+    n = tfbus_uart_collect(f, dl, replies, 4, 1000, &garbled);
+    check("auto-direction: no echo, reply's first byte counted as received: a stray byte -> garbled, reply kept",
+          n == 1 && replies[0].length == sizeof ack_reply && memcmp(replies[0].frame, ack_reply, sizeof ack_reply) == 0 &&
+              garbled);
+    reset();
+    size_t assign_length = tfbus_addr_assign(f, sizeof f, 0x12345678, 5);
+    rx_at(100, f, 3); // AA FF 02: echo cut short; its type byte read as a length (9) would hold the reply back
+    rx_at(150, ack_reply, sizeof ack_reply);
+    n = tfbus_uart_transact(f, assign_length, rx, sizeof rx, 20);
+    check("auto-direction: broken echo dropped, short reply behind it kept",
+          n == (int)sizeof ack_reply && memcmp(rx, ack_reply, sizeof ack_reply) == 0);
 
     // Bus load: STATUS_POLL every 10 ms, answered 2 ms later. Echo (auto-direction) is not wire
     // traffic of its own. 10 s windows: wire = bytes * 10 bits at 115200, busy = request to reply.
@@ -492,6 +508,26 @@ int main(void)
         tfbus_uart_transact(f, fl, rx, sizeof rx, 20);
     }
     check("load: timeouts count as busy", tfbus_uart_load(&load) && load.busy_permille == 1000);
+    // auto-direction: the reply's TFBUS_START, held back as possible echo, is wire traffic; a full
+    // echo of our own frame is not (the request already counts it)
+    for (int echoed = 0; echoed <= 1; echoed++) {
+        tfbus_uart_init(&auto_direction);
+        all_replied = true;
+        for (int poll = 0; poll <= 1000; poll++) {
+            reset();
+            int64_t poll_start_us = s_now_us;
+            if (echoed) {
+                rx_at(100, f, fl);
+            }
+            rx_at(2000, r, rl);
+            all_replied = all_replied && tfbus_uart_transact(f, fl, rx, sizeof rx, 20) == (int)rl;
+            s_now_us = poll_start_us + 10000;
+        }
+        check(echoed ? "load: auto-direction, echo not counted, reply fully counted"
+                     : "load: auto-direction, no echo, reply's first byte counted",
+              all_replied && tfbus_uart_load(&load) && load.wire_permille == expected_wire_permille &&
+                  load.busy_permille == 200);
+    }
     check("load: no wire -> none", tfbus_uart_init(&nowire) == ESP_OK && !tfbus_uart_load(&load));
 
     // UART receive errors from the driver's event queue, counted before the next frame goes out

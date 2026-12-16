@@ -1,8 +1,9 @@
 # clu_lua_embed(<target> <source.lua>): embeds a Lua chunk into <target> as
 # _binary_<name>_start / _end (NUL-terminated, like EMBED_TXTFILES, so the length is end - start - 1).
 #
-# With CONFIG_CLU_LUA_PRECOMPILE the chunk is compiled on the build host to stripped bytecode
-# (~40% smaller than the source, no parsing at boot); otherwise the source text is embedded.
+# With CONFIG_CLU_LUA_PRECOMPILE the chunk is compiled on the build host to bytecode (no parsing at
+# boot), keeping the debug information unless CONFIG_CLU_LUA_PRECOMPILE_STRIP (~40% smaller than
+# the source, no file:line in errors); otherwise the source text is embedded.
 # Loaders must accept binary chunks (luaL_loadbufferx mode "bt").
 
 set(CLU_LUA_COMPONENT_DIR "${CMAKE_CURRENT_LIST_DIR}")
@@ -88,10 +89,15 @@ function(clu_lua_embed target source)
     get_filename_component(stem "${source}" NAME_WE)
     # Same file name in a separate directory: the embedded symbol names come from it.
     set(output "${CMAKE_CURRENT_BINARY_DIR}/luac/${name}")
+    if(CONFIG_CLU_LUA_PRECOMPILE_STRIP)
+        set(strip_debug_info 1)
+    else()
+        set(strip_debug_info 0)
+    endif()
     add_custom_command(
         OUTPUT "${output}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/luac"
-        COMMAND "${luac}" "${source}" "${output}" "=${stem}"
+        COMMAND "${luac}" "${source}" "${output}" "=${stem}" ${strip_debug_info}
         DEPENDS "${source}" "${luac}"
         COMMENT "Compiling ${name} to Lua bytecode"
         VERBATIM)

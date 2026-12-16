@@ -7,14 +7,6 @@ esp_err_t esp_wifi_sta_get_rssi(int *rssi);
 #include <stdint.h>
 #include "esp_event.h"
 #include "esp_netif.h"
-typedef struct { uint8_t *ssid; bool show_hidden; } wifi_scan_config_t;
-typedef struct {
-    uint8_t bssid[6];
-    uint8_t primary;
-    int8_t rssi;
-    int authmode, pairwise_cipher, group_cipher;
-    unsigned phy_11b : 1, phy_11g : 1, phy_11n : 1, phy_11ax : 1;
-} wifi_ap_record_t;
 typedef struct { uint8_t ssid[32]; uint8_t ssid_len; uint8_t channel; int authmode; } wifi_event_sta_connected_t;
 typedef struct { uint8_t reason; int8_t rssi; } wifi_event_sta_disconnected_t;
 typedef struct { int dummy; } wifi_init_config_t;
@@ -35,15 +27,12 @@ enum { WPA3_SAE_PWE_BOTH = 2 };
 typedef enum { WIFI_MODE_STA = 1 } wifi_mode_t;
 typedef enum { WIFI_IF_STA = 0 } wifi_interface_t;
 typedef enum { WIFI_PS_NONE = 0 } wifi_ps_type_t;
-enum { WIFI_EVENT_SCAN_DONE = 1, WIFI_EVENT_STA_START = 2, WIFI_EVENT_STA_CONNECTED = 4, WIFI_EVENT_STA_DISCONNECTED = 5 };
+enum { WIFI_EVENT_STA_START = 2, WIFI_EVENT_STA_CONNECTED = 4, WIFI_EVENT_STA_DISCONNECTED = 5 };
 extern esp_event_base_t const WIFI_EVENT;
-esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *c, bool block);
-esp_err_t esp_wifi_scan_get_ap_records(uint16_t *n, wifi_ap_record_t *ap);
 esp_err_t esp_wifi_connect(void);
 esp_err_t esp_wifi_init(const wifi_init_config_t *c);
 esp_err_t esp_wifi_set_mode(wifi_mode_t m);
 esp_err_t esp_wifi_set_config(wifi_interface_t i, wifi_config_t *c);
-esp_err_t esp_wifi_get_config(wifi_interface_t i, wifi_config_t *c);
 esp_err_t esp_wifi_set_ps(wifi_ps_type_t t);
 esp_err_t esp_wifi_start(void);
 esp_err_t esp_wifi_set_max_tx_power(int8_t p);

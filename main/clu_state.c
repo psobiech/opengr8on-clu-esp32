@@ -4,6 +4,7 @@
  */
 #include "clu_state.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <stdlib.h>
@@ -20,6 +21,18 @@ static const char *TAG = "clu_state";
 static const char *NVS_NAMESPACE = "clu";
 
 static int append_debug_modules(tfbus_device_t *devices, int device_count, int capacity);
+
+/** @brief Text built in memory before it goes to a file. */
+typedef struct {
+    char *text;
+    size_t length;
+    size_t capacity;
+    bool overflow; // a text_append() did not fit: the text is incomplete
+} text_buffer_t;
+
+static void text_append(text_buffer_t *buffer, const char *format, ...) __attribute__((format(printf, 2, 3)));
+static void write_file_if_changed(const char *file_path, const text_buffer_t *buffer);
+static bool file_content_equals(const char *file_path, const text_buffer_t *buffer);
 #define CFG_PART "cfg" // provisioning partition and its namespace (tools/mknvs.py)
 
 clu_state_t g_clu;
@@ -232,41 +245,47 @@ void clu_state_write_config_files(void)
     static tfbus_device_t dev[TFBUS_MAX_MODULES + 8];
     int ndev = tfbus_master_devices(dev, TFBUS_MAX_MODULES);
     ndev = append_debug_modules(dev, ndev, sizeof dev / sizeof dev[0]);
-    FILE *config_file = fopen(CLU_FS_ROOT "/a/CONFIG.JSON", "w");
-    if (config_file) {
-        fprintf(config_file,
-                "{\"sn\":%lu,\"mac\":\"%s\",\"hwType\":%d,\"hwVer\":%d,\"fwType\":%d,"
-                "\"fwApiVer\":%d,\"fwVer\":\"%s\",\"status\":\"OK\",\"tfbusDevices\":[",
-                (unsigned long)g_clu.sn, mac, CLU_HW_TYPE, CLU_HW_VERSION, CLU_FW_TYPE,
-                CLU_FW_API_VER, CLU_FW_VERSION);
+    // Written only when the content changed: a FAT write on the wear-levelled flash erases sectors
+    // (~300 ms for both files), and most boots and bus scans change nothing.
+    size_t capacity = 256 + (size_t)ndev * 160; // header + the longest module entry
+    text_buffer_t buffer = {.text = malloc(capacity), .capacity = capacity};
+    if (buffer.text) {
+        text_append(&buffer,
+                    "{\"sn\":%lu,\"mac\":\"%s\",\"hwType\":%d,\"hwVer\":%d,\"fwType\":%d,"
+                    "\"fwApiVer\":%d,\"fwVer\":\"%s\",\"status\":\"OK\",\"tfbusDevices\":[",
+                    (unsigned long)g_clu.sn, mac, CLU_HW_TYPE, CLU_HW_VERSION, CLU_FW_TYPE,
+                    CLU_FW_API_VER, CLU_FW_VERSION);
         for (int i = 0; i < ndev; i++) {
             const tfbus_device_t *device = &dev[i];
-            fprintf(config_file,
-                    "%s{\"sn\":%lu,\"hwType\":%u,\"hwVer\":%u,\"fwType\":%u,\"fwApiVer\":%u,"
-                    "\"fwVer\":\"%u.%u.%u\",\"status\":\"OK\"}",
-                    i ? "," : "", (unsigned long)device->sn, device->hw_type, device->hw_ver, device->fw_type,
-                    device->fw_api_ver, device->have_ver ? device->ver[0] : 0, device->have_ver ? device->ver[1] : 0,
-                    device->have_ver ? device->ver[2] : 0);
+            text_append(&buffer,
+                        "%s{\"sn\":%lu,\"hwType\":%u,\"hwVer\":%u,\"fwType\":%u,\"fwApiVer\":%u,"
+                        "\"fwVer\":\"%u.%u.%u\",\"status\":\"OK\"}",
+                        i ? "," : "", (unsigned long)device->sn, device->hw_type, device->hw_ver, device->fw_type,
+                        device->fw_api_ver, device->have_ver ? device->ver[0] : 0, device->have_ver ? device->ver[1] : 0,
+                        device->have_ver ? device->ver[2] : 0);
         }
-        fputs("]}", config_file);
-        fclose(config_file);
-    }
-    // LF only, like the real CLU and the vCLU: TFTP netascii turns each LF into CR LF on the
-    // wire, so a CR LF in the file would reach OM as CR NUL CR LF.
-    config_file = fopen(CLU_FS_ROOT "/a/CONFIG.TXT", "w");
-    if (config_file) {
-        fprintf(config_file, "%08x\n%08lx\n%s\n%08x\n%08x\n%08x\n%08x\n", 0,
-                (unsigned long)g_clu.sn, mac, CLU_FW_TYPE, CLU_FW_API_VER, CLU_HW_TYPE,
-                CLU_HW_VERSION);
+        text_append(&buffer, "]}");
+        write_file_if_changed(CLU_FS_ROOT "/a/CONFIG.JSON", &buffer);
+
+        // LF only, like the real CLU and the vCLU: TFTP netascii turns each LF into CR LF on the
+        // wire, so a CR LF in the file would reach OM as CR NUL CR LF.
+        buffer.length = 0;
+        text_append(&buffer, "%08x\n%08lx\n%s\n%08x\n%08x\n%08x\n%08x\n", 0,
+                    (unsigned long)g_clu.sn, mac, CLU_FW_TYPE, CLU_FW_API_VER, CLU_HW_TYPE,
+                    CLU_HW_VERSION);
         // Bus modules, one per line "sn:hwType:fwType:fwApiVer" (hex, real CLU format). This is
         // where OM 1.12.1 reads the module list from, not CONFIG.JSON.
         for (int i = 0; i < ndev; i++) {
-            fprintf(config_file, "%08lx:%02x:%02x:%02x\n", (unsigned long)dev[i].sn, dev[i].hw_type,
-                    dev[i].fw_type, dev[i].fw_api_ver);
+            text_append(&buffer, "%08lx:%02x:%02x:%02x\n", (unsigned long)dev[i].sn, dev[i].hw_type,
+                        dev[i].fw_type, dev[i].fw_api_ver);
         }
-        fclose(config_file);
+        write_file_if_changed(CLU_FS_ROOT "/a/CONFIG.TXT", &buffer);
+        free(buffer.text);
+    } else {
+        ESP_LOGE(TAG, "no memory for CONFIG.JSON / CONFIG.TXT (%u B)", (unsigned)capacity);
     }
 
+    FILE *config_file;
     // OM's "get configuration" downloads config.txt, CONFIG.JSON and om.lua with no per-file
     // error handling: a missing om.lua aborts the whole transfer. A factory CLU has (empty)
     // placeholders; create them if absent. MAIN.LUA is left out on purpose (absent = idle).
@@ -297,6 +316,62 @@ void clu_state_write_config_files(void)
             ESP_LOGW(TAG, "cannot create a:\\CLOUD-PUBLIC.CRT (FAT long names off?)");
         }
     }
+}
+
+/** @brief printf-style append to @p buffer; marks it overflowed when the text does not fit. */
+static void text_append(text_buffer_t *buffer, const char *format, ...)
+{
+    if (buffer->overflow) {
+        return;
+    }
+    size_t free_space = buffer->capacity - buffer->length;
+    va_list arguments;
+    va_start(arguments, format);
+    int written_length = vsnprintf(buffer->text + buffer->length, free_space, format, arguments);
+    va_end(arguments);
+    if (written_length < 0 || (size_t)written_length >= free_space) {
+        buffer->overflow = true;
+        return;
+    }
+    buffer->length += (size_t)written_length;
+}
+
+/** @brief Write @p buffer to @p file_path unless the file already holds it (or the text overflowed). */
+static void write_file_if_changed(const char *file_path, const text_buffer_t *buffer)
+{
+    if (buffer->overflow) {
+        ESP_LOGE(TAG, "%s: text longer than %u B, not written", file_path, (unsigned)buffer->capacity);
+        return;
+    }
+    if (file_content_equals(file_path, buffer)) {
+        return;
+    }
+    FILE *file = fopen(file_path, "w");
+    if (!file) {
+        return;
+    }
+    fwrite(buffer->text, 1, buffer->length, file);
+    fclose(file);
+}
+
+/** @brief True if the file at @p file_path holds exactly the text of @p buffer. */
+static bool file_content_equals(const char *file_path, const text_buffer_t *buffer)
+{
+    FILE *file = fopen(file_path, "r");
+    if (!file) {
+        return false;
+    }
+    char chunk[256];
+    size_t compared_length = 0;
+    bool equal = true;
+    size_t read_length;
+    while (equal && (read_length = fread(chunk, 1, sizeof chunk, file)) > 0) {
+        equal = compared_length + read_length <= buffer->length &&
+                memcmp(chunk, buffer->text + compared_length, read_length) == 0;
+        compared_length += read_length;
+    }
+    fclose(file);
+    return equal && compared_length == buffer->length;
 }
 
 /**

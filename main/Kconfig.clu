@@ -1002,13 +1002,21 @@ menu "Lua"
 
     config CLU_LUA_PRECOMPILE
         bool "Precompile embedded Lua libraries to bytecode"
-        default n
+        default y
         help
             Compile the Lua libraries built into the firmware (prelude, objects, mqtt, http,
-            mysensors) to stripped bytecode on the build host: about 40% (~50 KB) less flash and
-            no parsing at boot. Stripped chunks carry no line numbers or local names, so errors
-            raised inside these libraries have no file:line. Turn off when debugging them.
+            mysensors, satel) to bytecode on the build host: no parsing at boot and at every
+            script reload. The bytecode keeps the debug information (line numbers, local names),
+            so errors raised inside these libraries still have file:line.
             Needs a host C compiler (cc / gcc / clang). User scripts (a:\*.LUA) are unaffected.
+
+    config CLU_LUA_PRECOMPILE_STRIP
+        bool "Strip debug information from the precompiled libraries"
+        depends on CLU_LUA_PRECOMPILE
+        default n
+        help
+            Leave the debug information out of the precompiled bytecode: about 40% (~50 KB) less
+            flash than the source, but errors raised inside these libraries have no file:line.
 
     config CLU_LUA_MEM_LIMIT_KB
         int "Lua heap limit (KB)"

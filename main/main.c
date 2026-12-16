@@ -2,10 +2,10 @@
  * @file main.c
  * @brief Firmware entry point: OpenGr8on ESP32 / ESP32-S3 CLU.
  *
- * Boot order: NVS, crypto, CLU identity, telnet log hook, time zone + clock from the RTC (CLU_RTC), FAT
- * storage (a:\\, p:\\),
- * config files, RS485 + TFBUS master and drivers (CLU_TFBUS) with the on-board IO modules (CLU_LOCAL_IO)
- * or the MySensors gateway (CLU_MYSENSORS) on the same pins, network (WiFi and / or Ethernet), the
+ * Boot order: NVS, crypto, CLU identity, telnet log hook, time zone + clock from the RTC (CLU_RTC),
+ * network (WiFi and / or Ethernet: started first, association and DHCP run while the rest boots),
+ * FAT storage (a:\\, p:\\), config files, RS485 + TFBUS master and drivers (CLU_TFBUS) with the
+ * on-board IO modules (CLU_LOCAL_IO) or the MySensors gateway (CLU_MYSENSORS) on the same pins, the
  * status display (CLU_DISPLAY), SNTP,
  * telnet server, OTA updates (HTTP), MQTT, TFTP, the UDP/1234 CLU protocol server and the Lua runtime.
  *
@@ -49,6 +49,9 @@
 #include "esp_event.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
+#if CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1
+#include "esp_ipc.h"
+#endif
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
@@ -161,31 +164,13 @@ static void on_eth_down(void *arg, esp_event_base_t base, int32_t id, void *data
 #endif
 
 #if CONFIG_CLU_WIFI
-// SSID / password: cfg partition wifi_ssid / wifi_pass (prebuilt firmware), else menuconfig.
-static const char *s_wifi_ssid = CONFIG_CLU_WIFI_SSID;
-
 /**
- * @brief WiFi event handler: scan-then-connect, reconnect on disconnect.
+ * @brief WiFi event handler: connect on start, reconnect on disconnect.
  */
 static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        // Debug: one scan first to log matching APs (security, channel), then connect.
-        wifi_scan_config_t scan_config = {.ssid = (uint8_t *)s_wifi_ssid, .show_hidden = true};
-        if (esp_wifi_scan_start(&scan_config, false) != ESP_OK) esp_wifi_connect();
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
-        uint16_t access_point_count = 8;
-        wifi_ap_record_t access_points[8];
-        esp_wifi_scan_get_ap_records(&access_point_count, access_points);
-        ESP_LOGW(TAG, "scan: %u AP(s) named [%s]", access_point_count, s_wifi_ssid);
-        for (int i = 0; i < access_point_count; i++) {
-            // authmode: 3=WPA2_PSK 6=WPA3_PSK 7=WPA2_WPA3_PSK; cipher 3=CCMP
-            ESP_LOGW(TAG, "  " MACSTR " ch %d rssi %d authmode %d pairwise %d group %d 11b%d g%d n%d ax%d",
-                     MAC2STR(access_points[i].bssid), access_points[i].primary, access_points[i].rssi, access_points[i].authmode,
-                     access_points[i].pairwise_cipher, access_points[i].group_cipher, access_points[i].phy_11b, access_points[i].phy_11g,
-                     access_points[i].phy_11n, access_points[i].phy_11ax);
-        }
-        esp_wifi_connect();
+        esp_wifi_connect(); // the driver's own scan finds the AP: no separate scan before it
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
         const wifi_event_sta_connected_t *wifi_event = data;
         ESP_LOGI(TAG, "WiFi connected to \"%.*s\" ch %d authmode %d",
@@ -207,9 +192,10 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
  */
 static void wifi_start(void)
 {
-    s_wifi_ssid = clu_state_setting("wifi_ssid", CONFIG_CLU_WIFI_SSID);
+    // SSID / password: cfg partition wifi_ssid / wifi_pass (prebuilt firmware), else menuconfig.
+    const char *wifi_ssid = clu_state_setting("wifi_ssid", CONFIG_CLU_WIFI_SSID);
     const char *pass = clu_state_setting("wifi_pass", CONFIG_CLU_WIFI_PASSWORD);
-    if (!s_wifi_ssid[0]) {
+    if (!wifi_ssid[0]) {
         ESP_LOGE(TAG, "no WiFi SSID (cfg partition wifi_ssid or menuconfig CLU_WIFI_SSID): WiFi off");
         return;
     }
@@ -219,7 +205,7 @@ static void wifi_start(void)
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, NULL));
 
     wifi_config_t wifi_config = {0};
-    strlcpy((char *)wifi_config.sta.ssid, s_wifi_ssid, sizeof wifi_config.sta.ssid);
+    strlcpy((char *)wifi_config.sta.ssid, wifi_ssid, sizeof wifi_config.sta.ssid);
     strlcpy((char *)wifi_config.sta.password, pass, sizeof wifi_config.sta.password);
     // Never join open/WEP/WPA networks (a spoofed AP with the same SSID could otherwise
     // downgrade us); WPA2-PSK minimum, or WPA3-SAE only.
@@ -244,14 +230,6 @@ static void wifi_start(void)
     }
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
-    // Debug: what the driver actually holds ([] show stray spaces). Remove once WiFi works.
-    wifi_config_t got = {0};
-    esp_wifi_get_config(WIFI_IF_STA, &got);
-    // Password length only: logs also go out over the telnet console.
-    ESP_LOGW(TAG, "WiFi cfg: ssid [%s] (%u) pass (%u chars) min_auth %d pwe %d",
-             (char *)got.sta.ssid, (unsigned)strlen((char *)got.sta.ssid),
-             (unsigned)strlen((char *)got.sta.password),
-             got.sta.threshold.authmode, got.sta.sae_pwe_h2e);
     // CLU traffic is latency-sensitive (OM polls with ~4 s timeouts); keep radio awake.
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     ESP_ERROR_CHECK(esp_wifi_start());
@@ -388,7 +366,13 @@ static void on_lua_init(void)
     clu_mqtt_start();
 }
 
+#if CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1
+static void start_log_clock(void *unused);
+#endif
 static void log_memory_sizes(void);
+#if CONFIG_CLU_TFBUS_MASTER
+static bool file_exists(const char *file_path);
+#endif
 static void power_save_start(void);
 static const char *chip_description(void);
 
@@ -412,6 +396,9 @@ void app_main(void)
 {
     // Startup logs before app_main run at Warning (sdkconfig.defaults: quiet boot); the app logs Info.
     esp_log_level_set("*", ESP_LOG_INFO);
+#if CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1
+    esp_ipc_call_blocking(0, start_log_clock, NULL);
+#endif
     const esp_app_desc_t *app_description = esp_app_get_description();
     ESP_LOGI(TAG, "%.32s %.32s", app_description->project_name, app_description->version);
     log_memory_sizes();
@@ -436,8 +423,17 @@ void app_main(void)
 #endif
     clu_crash_init(); // after the telnet hook: its log line stays in the console history
     clu_time_init();
+    net_start(); // first: WiFi association / Ethernet link and DHCP take the longest; does not wait for an IP
     storage_mount();
+#if CONFIG_CLU_TFBUS_MASTER
+    // The bus scan writes them with the module list; at boot only when missing (factory CLU,
+    // formatted FAT), so OM always finds them.
+    if (!file_exists(CLU_FS_ROOT "/a/CONFIG.TXT")) {
+        clu_state_write_config_files();
+    }
+#else
     clu_state_write_config_files();
+#endif
 
 #if CONFIG_CLU_MYSENSORS
     const clu_mysensors_cfg_t msc = {
@@ -481,7 +477,6 @@ void app_main(void)
     tfbus_master_init(); // bus scan starts now, independent of MAIN.LUA / OM.LUA
 #endif
 
-    net_start(); // does not wait for an IP: see the file comment
 #if CONFIG_CLU_DISPLAY
     clu_status_display_start(); // serial, IPs, time, TF-Bus modules on the board's OLED
 #endif
@@ -549,6 +544,28 @@ void app_main(void)
     clu_lua_start(&lua_config);
     power_save_start(); // boot ran at full speed; from now on idle drops the clock
 }
+
+#if CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1
+/**
+ * @brief Runs on core 0 (IPC): fixes the log clock's boot offset now. ESP-IDF takes it from the
+ * first log line written on core 0 and adds the tick count on top; with app_main on core 1 that
+ * line came from the WiFi task ~70 ms later, so the timestamps first read ~315 ms early (offset
+ * still 0), then ~70 ms late (those ticks counted twice).
+ */
+static void start_log_clock(void *unused)
+{
+    (void)esp_log_timestamp();
+}
+#endif
+
+#if CONFIG_CLU_TFBUS_MASTER
+/** @brief True if @p file_path exists. */
+static bool file_exists(const char *file_path)
+{
+    struct stat file_status;
+    return stat(file_path, &file_status) == 0;
+}
+#endif
 
 /**
  * @brief Log the flash and PSRAM sizes at Info. The quiet boot (sdkconfig.defaults) hides the

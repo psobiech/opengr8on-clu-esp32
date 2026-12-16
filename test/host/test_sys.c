@@ -63,9 +63,13 @@ static const char *fs(const char *path, char *buf, size_t cap)
     }
     return path;
 }
+static int s_config_writes; // fopen(..."w") of CONFIG.JSON / CONFIG.TXT
 FILE *host_fopen(const char *path, const char *mode)
 {
     char b[512];
+    if (mode[0] == 'w' && strstr(path, "/CONFIG.")) {
+        s_config_writes++;
+    }
     return fopen(fs(path, b, sizeof b), mode);
 }
 int host_mkdir(const char *path, mode_t mode)
@@ -686,8 +690,22 @@ static void test_config_files(void)
     check("CLOUD-PUBLIC.CRT placeholder (skips Grenton cloud enrollment)",
           slurp("a/CLOUD-PUBLIC.CRT") && strstr(slurp("a/CLOUD-PUBLIC.CRT"), "no Grenton cloud"));
     put_file("a/CLOUD-PUBLIC.CRT", "real cert");
+    s_config_writes = 0;
     clu_state_write_config_files();
     check_str("existing certificate kept", slurp("a/CLOUD-PUBLIC.CRT"), "real cert");
+    check("config files unchanged: not written again", s_config_writes == 0);
+
+    s_ndevs = 1; // a module gone: both files change
+    clu_state_write_config_files();
+    check("module list changed: both files written", s_config_writes == 2 &&
+                                                         !strstr(slurp("a/CONFIG.TXT"), "13ab6c81") &&
+                                                         !strstr(slurp("a/CONFIG.JSON"), "330001537"));
+    put_file("a/CONFIG.TXT", "00000000\n"); // a shorter / edited file is rewritten
+    s_config_writes = 0;
+    clu_state_write_config_files();
+    check("CONFIG.TXT edited: only it written back", s_config_writes == 1 &&
+                                                        strstr(slurp("a/CONFIG.TXT"), "0f057b7d:03:03:04\n"));
+    s_ndevs = 2;
 
     // drive missing: nothing written, no crash
     char saved[256];

@@ -223,7 +223,9 @@ Szczegóły: [Lua i obiekty](../README.md#lua-i-obiekty).
   `print` do logu firmware.
 - Limit sterty Lua (`CLU_LUA_MEM_LIMIT_KB`), rezerwa wewnętrznej pamięci RAM dla systemu, limit czasu
   `req:` 2,5 s.
-- Opcjonalna prekompilacja wbudowanych bibliotek Lua do kodu bajtowego (bytecode).
+- Prekompilacja wbudowanych bibliotek Lua do kodu bajtowego (bytecode) w czasie budowania
+  (`CLU_LUA_PRECOMPILE`, domyślnie włączona): bez parsowania przy starcie i przeładowaniu skryptów;
+  informacje debugowe (numery linii) zostają, opcjonalnie usuwane (`CLU_LUA_PRECOMPILE_STRIP`).
 - Definicje LuaLS API skryptów (`luals/library`), zob. [LUALS.md](LUALS.md).
 
 ## Magistrala TF-Bus

@@ -1,13 +1,15 @@
 /**
  * @file luac_host.c
- * @brief Build-time Lua compiler: loads a Lua source and writes it as stripped bytecode.
+ * @brief Build-time Lua compiler: loads a Lua source and writes it as bytecode, with or without
+ * the debug information (line numbers, local names).
  *
  * Built for the build host by project_include.cmake from the same Lua sources and number
  * configuration (LUA_32BITS / LUA_FLOAT_TYPE) as the firmware, so the bytecode header matches the
- * target VM. Usage: luac_host <input.lua> <output> <chunkname>
+ * target VM. Usage: luac_host <input.lua> <output> <chunkname> <strip: 0 keep debug info | 1 strip>
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "lauxlib.h"
 #include "lua.h"
@@ -35,10 +37,11 @@ static int read_file(const char *path, char **out, size_t *len)
 
 int main(int argc, char **argv)
 {
-    if (argc != 4) {
-        fprintf(stderr, "usage: %s <input.lua> <output> <chunkname>\n", argv[0]);
+    if (argc != 5 || (strcmp(argv[4], "0") != 0 && strcmp(argv[4], "1") != 0)) {
+        fprintf(stderr, "usage: %s <input.lua> <output> <chunkname> <strip: 0|1>\n", argv[0]);
         return 2;
     }
+    int strip_debug_info = argv[4][0] == '1';
     char *src = NULL;
     size_t len = 0;
     if (!read_file(argv[1], &src, &len)) {
@@ -55,7 +58,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s: cannot write\n", argv[2]);
         return 1;
     }
-    int failed = lua_dump(L, write_chunk, out, 1) != 0;
+    int failed = lua_dump(L, write_chunk, out, strip_debug_info) != 0;
     failed |= fclose(out) != 0;
     lua_close(L);
     free(src);

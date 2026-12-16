@@ -15,6 +15,9 @@ CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
 # PSRAM for the Lua heap
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_USE_MALLOC=y
+# No PSRAM memory test at boot: it takes ~1 s per 4 MB (~2 s on 8 MB). Turn it back on in menuconfig
+# (Component config > ESP PSRAM > Run memory test on SPI RAM initialization) to check a suspect chip.
+CONFIG_SPIRAM_MEMTEST=n
 
 # FAT a:\ — long names on: the real CLU has CLOUD-PUBLIC.CRT, CLOUD-PRIVATE.PEM, DIAGNOSTIC_PACK.JSON
 CONFIG_FATFS_LFN_HEAP=y
@@ -48,6 +51,18 @@ CONFIG_ESP_TASK_WDT_TIMEOUT_S=20
 # OTA HTTP server (listener, control socket, 2 clients)
 CONFIG_LWIP_MAX_SOCKETS=16
 
+# DHCP binds the offered address at once: the ARP check of the offered IP delays the IP by 1-2 s on
+# every boot and reconnect. DHCP servers check the address themselves before offering it.
+CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y
+# DHCP asks for the last leased address at once (REQUEST, no DISCOVER / OFFER round), kept in NVS.
+# Static IP (req_set_clu_ip): the DHCP client never runs, so this does nothing.
+CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y
+
+# app_main on core 1: the WiFi task (priority 23, core 0) computes the WPA3-SAE handshake while the
+# rest boots, and stalled the main task for ~200 ms on core 0. Interrupts allocated during boot
+# (RS485 UART, Ethernet, I2C) are served on core 1 too, next to the TFBUS and Lua tasks.
+CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y
+
 # esp-mqtt sends one queued (enqueued) message per task loop pass and then waits up to this long for
 # inbound data: at the default 1000 ms a burst of N state updates took N seconds to reach the broker.
 CONFIG_MQTT_USE_CUSTOM_CONFIG=y
@@ -57,6 +72,10 @@ CONFIG_MQTT_POLL_READ_TIMEOUT_MS=20
 # watchdog within 60 s of uptime (clu_ota_confirm), is rolled back to the previous one by the
 # bootloader.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# Power-on boot skips the bootloader's SHA-256 check of the whole app image (~100-200 ms). Resets
+# (OTA, OM, watchdog) still verify it. A corrupted image found only at power-on is not detected, so
+# the bootloader cannot fall back to the other slot then; the OTA rollback above is unaffected.
+CONFIG_BOOTLOADER_SKIP_VALIDATE_ON_POWER_ON=y
 
 # Image size (measured on esp32s3 -Os: ~160 KB less). The CLU is a WiFi station / Ethernet host
 # only: no SoftAP, no WPA2-Enterprise, no IPv6. TLS is client-only (mqtts://, wss://, GATE HTTP

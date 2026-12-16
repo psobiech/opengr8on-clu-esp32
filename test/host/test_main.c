@@ -4,6 +4,7 @@
 // WiFi event handling and the CLU feature -> module mapping.
 #include <math.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +43,16 @@ static int test_mkdir(const char *p, mode_t m)
     return 0;
 }
 #define mkdir test_mkdir
+
+// file_exists(): a:\CONFIG.TXT present or not (the bus scan writes it, the boot only when missing)
+static bool s_config_txt_exists;
+__attribute__((unused)) // main.c calls stat() only with a bus master
+static int test_stat(const char *path, struct stat *status)
+{
+    memset(status, 0, sizeof *status);
+    return s_config_txt_exists && !strcmp(path, "/fs/a/CONFIG.TXT") ? 0 : -1;
+}
+#define stat(path, status) test_stat(path, status)
 
 #include "../../main/main.c"
 
@@ -169,29 +180,13 @@ esp_err_t esp_event_handler_register(esp_event_base_t base, int32_t id, esp_even
 }
 
 static wifi_config_t s_wc;
-static esp_err_t s_scan_rc = ESP_OK;
 esp_err_t esp_wifi_init(const wifi_init_config_t *c) { L("wifi_init"); return ESP_OK; }
 esp_err_t esp_wifi_set_mode(wifi_mode_t m) { return ESP_OK; }
 esp_err_t esp_wifi_set_config(wifi_interface_t i, wifi_config_t *c) { s_wc = *c; L("wifi_config"); return ESP_OK; }
-esp_err_t esp_wifi_get_config(wifi_interface_t i, wifi_config_t *c) { *c = s_wc; return ESP_OK; }
 esp_err_t esp_wifi_set_ps(wifi_ps_type_t t) { L("ps(%d)", t); return ESP_OK; }
 esp_err_t esp_wifi_start(void) { L("wifi_start"); return ESP_OK; }
 esp_err_t esp_wifi_set_max_tx_power(int8_t p) { L("txpower(%d)", p); return ESP_OK; }
 esp_err_t esp_wifi_get_max_tx_power(int8_t *p) { *p = 60; return ESP_OK; }
-esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *c, bool block)
-{
-    L("scan(%s,%d)", (const char *)c->ssid, c->show_hidden);
-    return s_scan_rc;
-}
-esp_err_t esp_wifi_scan_get_ap_records(uint16_t *n, wifi_ap_record_t *ap)
-{
-    *n = 2;
-    memset(ap, 0, 2 * sizeof *ap);
-    ap[0].primary = 6;
-    ap[1].primary = 11;
-    L("ap_records");
-    return ESP_OK;
-}
 esp_err_t esp_wifi_connect(void) { L("connect"); return ESP_OK; }
 esp_err_t esp_wifi_sta_get_rssi(int *r) { return ESP_FAIL; }
 
@@ -224,6 +219,10 @@ uint32_t udp_server_remote_exec(uint32_t ip, const char *s) { return 0; }
 #define BUS_BOOT ""
 #endif
 
+#define NET_BOOT                                                                                                 \
+    "netif handler(IP_EVENT,0) handler(IP_EVENT,4) handler(IP_EVENT,1) handler(IP_EVENT,5) net_init(wifi,sta) " \
+    "wifi_init handler(WIFI_EVENT,-1) wifi_config ps(0) wifi_start txpower(60) "
+
 #if CONFIG_CLU_HTTP
 #define HTTP_BOOT "http_init http_start " // before Lua: http.lua registers as an extension
 #else
@@ -238,12 +237,22 @@ uint32_t udp_server_remote_exec(uint32_t ip, const char *s) { return 0; }
 int main(void)
 {
     app_main();
-    check_log("boot order: NVS, crypto, identity (PIN logged) before the telnet hook, then storage, bus, WiFi "
-              "(no wait for an IP), services, TFTP, UDP before Lua",
-              "nvs_init crypto state_load telnet_init crash_init time_init mount(/fs,storage,1) config_files " BUS_BOOT
-              "netif handler(IP_EVENT,0) handler(IP_EVENT,4) handler(IP_EVENT,1) handler(IP_EVENT,5) net_init(wifi,sta) wifi_init handler(WIFI_EVENT,-1) "
-              "wifi_config ps(0) wifi_start txpower(60) sntp telnet_start ota_start mqtt_init " HTTP_BOOT SATEL_BOOT "sysinfo tftp(/fs) udp_start "
+    check_log("boot order: NVS, crypto, identity (PIN logged) before the telnet hook, then WiFi first (no wait "
+              "for an IP), storage, config files (missing), bus, services, TFTP, UDP before Lua",
+              "nvs_init crypto state_load telnet_init crash_init time_init " NET_BOOT "mount(/fs,storage,1) config_files " BUS_BOOT
+              "sntp telnet_start ota_start mqtt_init " HTTP_BOOT SATEL_BOOT "sysinfo tftp(/fs) udp_start "
               "lua_start ");
+    s_log[0] = 0;
+    s_mkdirs[0] = 0;
+    s_config_txt_exists = true;
+    app_main();
+#if CONFIG_CLU_TFBUS_MASTER
+    check("CONFIG.TXT present: no boot write (the bus scan writes the files)", !strstr(s_log, "config_files"));
+#else
+    check("no bus: config files written at boot (only if changed)", strstr(s_log, "config_files") != NULL);
+#endif
+    s_config_txt_exists = false;
+    s_log[0] = 0;
     check("storage: a:\\ and p:\\ created", !strcmp(s_mkdirs, "/fs/a /fs/p "));
     check("telnet config from Kconfig", s_tc.port == 23 && s_tc.max_clients == 2 && s_tc.history == 4096 &&
                                             !strcmp(s_tc.allow, "192.168.1.0/24"));
@@ -316,11 +325,7 @@ int main(void)
 
     // WiFi events
     s_wifi_handler(NULL, WIFI_EVENT, WIFI_EVENT_STA_START, NULL);
-    s_scan_rc = ESP_FAIL;
-    s_wifi_handler(NULL, WIFI_EVENT, WIFI_EVENT_STA_START, NULL);
-    s_wifi_handler(NULL, WIFI_EVENT, WIFI_EVENT_SCAN_DONE, NULL);
-    check_log("STA start: diagnostic scan (connect at once if it cannot start); scan done: log APs, connect",
-              "scan(HomeNet,1) scan(HomeNet,1) connect ap_records connect ");
+    check_log("STA start: connect at once, no separate scan", "connect ");
     wifi_event_sta_connected_t con = {.ssid = "HomeNet", .ssid_len = 7, .channel = 6, .authmode = 3};
     s_wifi_handler(NULL, WIFI_EVENT, WIFI_EVENT_STA_CONNECTED, &con);
     ip_event_got_ip_t ip = {.ip_info.ip.addr = 0x1401a8c0};
@@ -352,10 +357,6 @@ int main(void)
     wifi_start();
     check("WiFi: SSID / password from NVS",
           !strcmp((char *)s_wc.sta.ssid, "NvsNet") && !strcmp((char *)s_wc.sta.password, "nvspass1"));
-    s_log[0] = 0;
-    s_scan_rc = ESP_OK;
-    s_wifi_handler(NULL, WIFI_EVENT, WIFI_EVENT_STA_START, NULL);
-    check_log("WiFi: diagnostic scan for the NVS SSID", "scan(NvsNet,1) ");
     s_set_wifi_ssid = "";
     s_log[0] = 0;
     wifi_start();

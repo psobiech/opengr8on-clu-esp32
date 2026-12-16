@@ -49,6 +49,10 @@
         <span data-i18n-html="cfg_write"></span></label>
       <p class="hint" id="cfg-keep-hint" data-i18n="cfg_keep_hint"></p>
       <p class="hint" id="cfg-ota-hint" data-i18n="cfg_ota_hint" hidden></p>
+      <label class="file"><span data-i18n="cfg_file_label"></span> <small class="tag" data-i18n="t_opt"></small>
+        <input type="file" id="cfg-file" accept=".bin,.cfg,application/octet-stream">
+      </label>
+      <p id="cfg-file-info" class="info" aria-live="polite"></p>
       <fieldset class="cfg-fields">
         <legend data-i18n="lg_identity"></legend>
         <label><span data-i18n="l_sn"></span> <small class="tag" data-i18n="t_opt"></small> <input name="sn" inputmode="numeric" placeholder="221010155"></label>

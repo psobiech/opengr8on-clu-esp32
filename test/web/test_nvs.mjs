@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildCfgImage, validate, crc32, CFG_SIZE } from "../../web/nvs.js";
+import { buildCfgImage, parseCfgImage, validate, crc32, CFG_SIZE, KEYS } from "../../web/nvs.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const python = process.env.PYTHON || "python3";
@@ -48,7 +48,18 @@ try {
     for (let i = 0; i < CFG_SIZE && diff < 0; i++) if (mine[i] !== ref[i]) diff = i;
     check(`${name}: identical to mknvs.py`, mine.length === ref.length && diff < 0);
     if (diff >= 0) console.log(`  first difference at 0x${diff.toString(16)}`);
+    const expected = {};
+    for (const key of KEYS) if (s[key] !== undefined && (s[key] !== "" || (key === "mqtt_uri" && s.mqtt_off))) expected[key] = s[key];
+    if (s.mqtt_off) expected.mqtt_off = true;
+    check(`${name}: parseCfgImage reads mknvs.py image back`, JSON.stringify(parseCfgImage(ref)) === JSON.stringify(expected));
   }
+  const rejects = (bytes) => { try { parseCfgImage(bytes); return false; } catch (error) { return error.message === "err_cfg_file"; } };
+  check("parseCfgImage rejects wrong size / erased / corrupted namespace entry",
+        rejects(new Uint8Array(100)) && rejects(new Uint8Array(CFG_SIZE).fill(0xff)) &&
+        rejects(buildCfgImage({ sn: "1" }).map((byte, i) => (i >= 72 && i < 80 && byte === 0x63 ? 0x64 : byte))));
+  const corrupted = buildCfgImage({ sn: "221010155", pin: "ABCD1234" });
+  corrupted[64 + 2 * 32 + 24] ^= 1; // PIN header (entry 2): size byte, CRC no longer matches
+  check("parseCfgImage skips an entry with a bad CRC", JSON.stringify(parseCfgImage(corrupted)) === JSON.stringify({ sn: "221010155" }));
   check("validate: bad PIN / serial / WiFi / OTA password rejected",
         validate({ pin: "abc" }).length === 1 && validate({ sn: "0" }).length === 1 &&
         validate({ sn: "12a" }).length === 1 && validate({ wifi_pass: "short" }).length === 1 &&

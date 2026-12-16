@@ -88,7 +88,8 @@ komputerze, Web Serial): wybierz w nim obraz `.bin` płytki i tryb: **Instalacja
 Ustawienia (seryjny, PIN, WiFi, MQTT) są zapisywane tylko po zaznaczeniu **Zapisz nowe
 ustawienia**; bez tego zostają te z urządzenia (instalacja odczytuje je przed kasowaniem i wgrywa
 z powrotem). Obraz ustawień powstaje w przeglądarce (ten sam co z `mknvs.py`,
-hasła nigdzie nie są wysyłane); można go też pobrać jako `cfg.bin`. Flasher sprawdza, czy obraz
+hasła nigdzie nie są wysyłane); można go też pobrać jako `cfg.bin`, a zapisany `cfg.bin`
+wczytać z powrotem do formularza (krok 2). Flasher sprawdza, czy obraz
 pasuje do podłączonego układu, a po wgraniu pokazuje log UART.
 
 ### Aktualizacja przez sieć (OTA)

@@ -168,7 +168,7 @@ Szczegóły: [Budowanie i wgrywanie](../README.md#budowanie-i-wgrywanie).
 - [Flasher w przeglądarce](https://psobiech.github.io/opengr8on-clu-esp32/) (Web Serial):
   instalacja, aktualizacja z zachowaniem danych, wgrywanie samych ustawień; sprawdzanie typu
   układu; monitor UART z kolorowaniem logów; obraz ustawień generowany w przeglądarce (do
-  pobrania jako `cfg.bin`).
+  pobrania jako `cfg.bin`; zapisany `cfg.bin` można wczytać z powrotem do formularza).
 - Partycja `cfg` z ustawieniami (numer seryjny, PIN, WiFi, MQTT, hasło OTA) generowana za pomocą
   `tools/mknvs.py` albo flashera.
 - Aktualizacja przez sieć (OTA): HTTP z hasłem, strona `http://IP_CLU:8080/`, `curl`, flasher

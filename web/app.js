@@ -1,6 +1,6 @@
 // opengr8on CLU web flasher: release image (full, from 0x0) + cfg settings image built in the page.
 import { ESPLoader, Transport } from "https://unpkg.com/esptool-js@0.7.0/bundle.js";
-import { buildCfgImage, validate, CFG_OFFSET, CFG_SIZE, KEYS } from "./nvs.js";
+import { buildCfgImage, parseCfgImage, validate, CFG_OFFSET, CFG_SIZE, KEYS } from "./nvs.js";
 import { LANGS, apply, getLang, setLang, t } from "./i18n.js";
 import { CONSOLE_BAUD, Monitor } from "./monitor.js";
 import { appImage, appImageLength, basicAuth, cluBase } from "./ota.js";
@@ -30,6 +30,7 @@ for (const [code, name] of Object.entries(LANGS)) langSel.add(new Option(name, c
 langSel.addEventListener("change", () => {
   setLang(langSel.value);
   renderFwInfo();
+  renderCfgFileInfo();
   checkSettings();
 });
 
@@ -176,6 +177,34 @@ $("write-cfg").addEventListener("change", () => {
   if (!form.elements.pin.value) { form.elements.pin.value = randomPin(); filled = true; }
   if (filled) form.dispatchEvent(new Event("input")); // validate + remember the SN
 });
+
+// a saved settings image (cfg.bin from step 2 or tools/mknvs.py) fills the fields, which stay editable
+let cfgFileInfo = null; // {ok, render}, like fwInfo
+$("cfg-file").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  cfgFileInfo = null;
+  if (file) {
+    try {
+      const values = parseCfgImage(new Uint8Array(await file.arrayBuffer()));
+      for (const key of KEYS) form.elements[key].value = values[key] ?? "";
+      form.elements.mqtt_off.checked = !!values.mqtt_off;
+      $("write-cfg").checked = true; // no random SN / PIN: the file's values (or none) are kept
+      syncMode();
+      form.dispatchEvent(new Event("input")); // validate + remember the non-secret fields
+      const loadedKeys = KEYS.filter((key) => values[key] !== undefined).join(", ");
+      cfgFileInfo = { ok: true, render: () => t("cfg_file_loaded", { name: file.name, keys: loadedKeys || "-" }) };
+    } catch {
+      cfgFileInfo = { ok: false, render: () => t("err_cfg_file") };
+    }
+  }
+  renderCfgFileInfo();
+});
+
+function renderCfgFileInfo() {
+  const info = $("cfg-file-info");
+  info.className = cfgFileInfo ? (cfgFileInfo.ok ? "info ok" : "warn") : "info";
+  info.textContent = cfgFileInfo ? cfgFileInfo.render() : "";
+}
 
 // new identity on request (over the network the fields stay empty: the CLU keeps its own)
 $("randomize").addEventListener("click", () => {

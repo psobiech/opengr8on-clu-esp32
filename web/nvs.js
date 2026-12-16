@@ -130,3 +130,73 @@ export function buildCfgImage(values) {
   }
   return img;
 }
+
+const PAGE_ACTIVE = 0xfffffffe;
+const PAGE_FULL = 0xfffffffc;
+const ENTRY_WRITTEN = 2;
+const dec = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * Read the settings back from a cfg partition image (buildCfgImage / tools/mknvs.py output, or the
+ * partition read from a device). Entries with a bad CRC and keys outside KEYS are skipped.
+ * @param {Uint8Array} img CFG_SIZE bytes
+ * @returns {object} values for buildCfgImage: present keys only, sn as a string; mqtt_off when
+ *   an empty mqtt_uri is stored
+ * @throws {Error} message "err_cfg_file" when the image is not a cfg partition
+ */
+export function parseCfgImage(img) {
+  if (img.length !== CFG_SIZE) throw new Error("err_cfg_file");
+  const dataView = new DataView(img.buffer, img.byteOffset, img.byteLength);
+  const pages = [];
+  for (let pageOffset = 0; pageOffset < img.length; pageOffset += PAGE) {
+    const pageState = dataView.getUint32(pageOffset, true);
+    if (pageState !== PAGE_ACTIVE && pageState !== PAGE_FULL) continue;
+    if (dataView.getUint32(pageOffset + 28, true) !== crc32(img.subarray(pageOffset + 4, pageOffset + 28), 0xffffffff)) continue;
+    pages.push({ pageOffset, sequence: dataView.getUint32(pageOffset + 4, true) });
+  }
+  pages.sort((first, second) => first.sequence - second.sequence); // later pages hold the newer values
+
+  const entries = []; // written entries with a good CRC, oldest first
+  for (const { pageOffset } of pages) {
+    for (let entryIndex = 0; entryIndex < MAX_ENTRIES; entryIndex++) {
+      const bit = entryIndex * 2;
+      const entryState = (img[pageOffset + 32 + (bit >> 3)] >> (bit & 7)) & 3;
+      if (entryState !== ENTRY_WRITTEN) continue;
+      const entryOffset = pageOffset + FIRST_ENTRY + entryIndex * ENTRY;
+      const entry = img.subarray(entryOffset, entryOffset + ENTRY);
+      const span = entry[2];
+      if (span < 1 || entryIndex + span > MAX_ENTRIES) continue;
+      const crcData = new Uint8Array(28);
+      crcData.set(entry.subarray(0, 4), 0);
+      crcData.set(entry.subarray(8, 32), 4);
+      if (dataView.getUint32(entryOffset + 4, true) !== crc32(crcData, 0xffffffff)) continue;
+      const keyBytes = entry.subarray(8, 24);
+      const keyEnd = keyBytes.indexOf(0);
+      const key = String.fromCharCode(...keyBytes.subarray(0, keyEnd < 0 ? 16 : keyEnd));
+      entries.push({ namespaceIndex: entry[0], type: entry[1], key, entryOffset });
+      entryIndex += span - 1; // the data entries of a string
+    }
+  }
+
+  const namespace = entries.find((entry) => entry.namespaceIndex === 0 && entry.type === T_U8 && entry.key === "cfg");
+  if (!namespace) throw new Error("err_cfg_file");
+  const cfgIndex = img[namespace.entryOffset + 24];
+  const values = {};
+  for (const { namespaceIndex, type, key, entryOffset } of entries) {
+    if (namespaceIndex !== cfgIndex || !KEYS.includes(key)) continue;
+    if (key === "sn") {
+      if (type === T_U32) values.sn = String(dataView.getUint32(entryOffset + 24, true));
+      continue;
+    }
+    if (type !== T_SZ) continue;
+    const dataLength = dataView.getUint16(entryOffset + 24, true);
+    const data = img.subarray(entryOffset + ENTRY, entryOffset + ENTRY + dataLength);
+    if (dataLength < 1 || data.length !== dataLength || data[dataLength - 1] !== 0) continue;
+    if (dataView.getUint32(entryOffset + 28, true) !== crc32(data, 0xffffffff)) continue;
+    try {
+      values[key] = dec.decode(data.subarray(0, dataLength - 1));
+    } catch { /* not UTF-8: skipped */ }
+  }
+  if (values.mqtt_uri === "") values.mqtt_off = true;
+  return values;
+}

@@ -1,0 +1,6 @@
+# Espressif ESP32-S31-Function-CoreBoard-1 (docs/devices/esp32-s31-function-coreboard-1.md) as
+# GATE HTTP over Gigabit Ethernet (internal EMAC + YT8531, RGMII). Pins and Ethernet come with the
+# board option (menuconfig: Board). Applied on top of sdkconfig.defaults (+ sdkconfig.defaults.esp32s31)
+# + sdkconfig.defaults.gate-http (replaces its board "Custom") by the "s31-coreboard" preset (CMakePresets.json):
+#   export IDF_PRESET=s31-coreboard; idf.py build flash monitor
+CONFIG_CLU_BOARD_ESP32_S31_FUNCTION_COREBOARD=y

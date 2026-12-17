@@ -7,6 +7,7 @@ export const DEVICES = {
   "kincony-f8": "KinCony F8",
   "kincony-kc868-a8v3": "KinCony KC868-A8v3",
   "waveshare-esp32-s3-eth": "Waveshare ESP32-S3-ETH",
+  "esp32-s31-function-coreboard-1": "ESP32-S31-Function-CoreBoard-1",
   "grenton-gate": "Grenton GATE",
   "custom-esp32s3": "ESP32-S3",
 };

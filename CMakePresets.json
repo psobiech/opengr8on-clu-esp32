@@ -126,6 +126,23 @@
             }
         },
         {
+            "name": "s31-coreboard",
+            "displayName": "GATE HTTP on Espressif ESP32-S31-Function-CoreBoard-1 (Gigabit Ethernet, YT8531)",
+            "binaryDir": "build/s31-coreboard",
+            "cacheVariables": {
+                "IDF_TARGET": "esp32s31",
+                "SDKCONFIG": "${sourceDir}/build/s31-coreboard/sdkconfig",
+                "SDKCONFIG_DEFAULTS": "${sourceDir}/configs/sdkconfig.defaults;${sourceDir}/configs/sdkconfig.defaults.gate-http;${sourceDir}/configs/sdkconfig.defaults.s31-coreboard"
+            },
+            "vendor": {
+                "opengr8on": {
+                    "device": "esp32-s31-function-coreboard-1",
+                    "type": "gate",
+                    "memory": "N16R16"
+                }
+            }
+        },
+        {
             "name": "gate-alarm",
             "displayName": "GATE ALARM (Satel) on ESP32-S3 (WiFi, no TF-Bus)",
             "binaryDir": "build/gate-alarm",

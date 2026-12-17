@@ -47,7 +47,7 @@ przez USB) i sam obraz aplikacji `…-<wersja>-ota.bin` ([aktualizacja przez sie
 Części nazwy:
 
 - `<urządzenie>`: płytka, jak w `docs/devices/<urządzenie>.md` (`waveshare-esp32-s3-rs485-can`,
-  `kincony-f8`, `kincony-kc868-a8v3`, `waveshare-esp32-s3-eth`, `grenton-gate`); `custom-esp32s3` = dowolna płytka ESP32-S3,
+  `kincony-f8`, `kincony-kc868-a8v3`, `waveshare-esp32-s3-eth`, `esp32-s31-function-coreboard-1`, `grenton-gate`); `custom-esp32s3` = dowolna płytka ESP32-S3,
 - `<typ>`: `clu` (CLU_ZWAVE_2) albo `gate` ([GATE HTTP](docs/GATE_HTTP.md)),
 - `<magistrala>`: co działa na RS485, `tfbus` (moduły Grenton) albo `mysensors`
   ([MySensors](docs/MYSENSORS.md)); brak przy `gate`,
@@ -63,6 +63,7 @@ Nazwy pochodzą z `vendor.opengr8on` presetów w `CMakePresets.json`.
 | [KinCony F8](docs/devices/kincony-f8.md) ([strona produktu](https://www.kincony.com/kincony-f8-esp32-s3-16a-removable-relay-board.html)) | `opengr8on-kincony-f8-clu-tfbus-N16R8-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
 | [KinCony KC868-A8v3](docs/devices/kincony-kc868-a8v3.md) ([strona produktu](https://www.kincony.com/esp32-s3-8-channel-relay-module.html)) | `opengr8on-kincony-kc868-a8v3-clu-tfbus-N16R8-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
 | [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md) ([sklep Kamami](https://kamami.pl/esp32/1197443-esp32-s3-eth-development-board-10-100mbps-rj45-ethernet-port-wi-fi-bluetooth-support-240mhz-dua-5902186307285.html)) — GATE HTTP | `opengr8on-waveshare-esp32-s3-eth-gate-N16R8-<wersja>.bin` | `esp32s3` | Ethernet | TAK|
+| [ESP32-S31-Function-CoreBoard-1](docs/devices/esp32-s31-function-coreboard-1.md) — GATE HTTP, wgrywanie przez `esptool` | `opengr8on-esp32-s31-function-coreboard-1-gate-N16R16-<wersja>.bin` | `esp32s31` | Ethernet 1 Gb/s | TAK|
 | [ESP32-S3 N8R8](docs/devices/other-esp32-s3.md) ([sklep Kamami](https://kamami.pl/esp32/1184834-esp32-s3-microcontroller-2-4ghz-wi-fi-development-board-240mhz-dual-core-processor-esp32-s3-wroom-5906623423545.html)) — GATE HTTP, 8 MB flash / 8 MB PSRAM | `opengr8on-custom-esp32s3-gate-N8R8-<wersja>.bin` | `esp32s3` | WiFi | W trakcie|
 
 Wariant CLU z bramką [MySensors](docs/MYSENSORS.md) zamiast TF-Bus: `-clu-mysensors-` zamiast
@@ -72,7 +73,10 @@ Wariant CLU z bramką [MySensors](docs/MYSENSORS.md) zamiast TF-Bus: `-clu-mysen
 `opengr8on-custom-esp32s3-gate-N16R8-<wersja>.bin` (16 MB flash, 8 MB PSRAM) albo
 `opengr8on-custom-esp32s3-gate-N8R8-<wersja>.bin` (8 MB flash, 8 MB octal PSRAM), każdy z `-ota.bin`
 i `.zip`. Przez Ethernet na [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md):
-`opengr8on-waveshare-esp32-s3-eth-gate-N16R8-<wersja>.bin`.
+`opengr8on-waveshare-esp32-s3-eth-gate-N16R8-<wersja>.bin`; przez gigabitowy Ethernet na
+[ESP32-S31-Function-CoreBoard-1](docs/devices/esp32-s31-function-coreboard-1.md):
+`opengr8on-esp32-s31-function-coreboard-1-gate-N16R16-<wersja>.bin` (wgrywanie przez `esptool`,
+kreator w przeglądarce nie obsługuje jeszcze ESP32-S31 przez USB; aktualizacja przez sieć działa).
 [GATE ALARM](docs/SATEL.md) (Satel) na dowolnej płytce ESP32-S3 (WiFi, 16 MB flash, 8 MB PSRAM):
 `opengr8on-custom-esp32s3-gate-alarm-N16R8-<wersja>.bin`, z `-ota.bin` i `.zip`.
 Przejście między układami partycji 16 MB i 8 MB wymaga pełnej instalacji przez USB
@@ -258,10 +262,11 @@ Płytkę wybiera preset CMake (`CMakePresets.json`). Każdy ma własny katalog `
 | `gate-http` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 (WiFi) | `.gate-http` |
 | `gate-http-N8R8` | [GATE HTTP](docs/GATE_HTTP.md) na ESP32-S3 N8R8 (8 MB flash, 8 MB PSRAM, WiFi) | `.gate-http` + `.N8R8` |
 | `s3-eth` | [GATE HTTP](docs/GATE_HTTP.md) na [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md) (Ethernet W5500) | `.gate-http` + `.s3-eth` |
+| `s31-coreboard` | [GATE HTTP](docs/GATE_HTTP.md) na [ESP32-S31-Function-CoreBoard-1](docs/devices/esp32-s31-function-coreboard-1.md) (gigabitowy Ethernet YT8531, target `esp32s31`) | `.gate-http` + `.s31-coreboard` |
 | `gate-alarm` | [GATE ALARM](docs/SATEL.md) (Satel) na ESP32-S3 (WiFi) | `.gate-alarm` |
 | `gate-http-low-memory` | GATE HTTP, profil 4 MB flash / 2 MB PSRAM do [testów emulatora](test/emulator/README.md) (bez wydania) | `.gate-http` + `.gate-http-low-memory` |
 
-ESP-IDF dokłada też plik targetu: `sdkconfig.defaults.esp32s3` / `.esp32` (tablica partycji).
+ESP-IDF dokłada też plik targetu: `sdkconfig.defaults.esp32s3` / `.esp32` / `.esp32s31` (tablica partycji).
 
 ```bash
 . /opt/esp-idf/export.sh        # ścieżka do Twojej instalacji ESP-IDF
@@ -365,8 +370,9 @@ Punkt odniesienia: CLU_ZWAVE_2 z firmware 5.15.24 (build 2635; raportowane fwApi
 ### Czego brakuje względem CLU_ZWAVE_2
 
 - **Z-Wave** — brak radia; węzły Z-Wave z OM.LUA są pomijane.
-- **Ethernet** — wewnętrzny EMAC tylko na targecie `esp32` (LAN8720A na sprzęcie Grenton GATE, inne
-  PHY RMII przez sterownik generyczny, np. JL1101); ESP32-S3 nie ma EMAC, więc tam Ethernet tylko
+- **Ethernet** — wewnętrzny EMAC na targecie `esp32` (LAN8720A na sprzęcie Grenton GATE, inne
+  PHY RMII przez sterownik generyczny, np. JL1101) i `esp32s31` (YT8531 po RGMII na
+  ESP32-S31-Function-CoreBoard-1); ESP32-S3 nie ma EMAC, więc tam Ethernet tylko
   przez W5500 na SPI (KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH) albo wyłącznie WiFi.
 - **Pomiar napięcia magistrali** (cechy 27–30, zdarzenia OnBusVoltage*) — brak ADC na płytce.
 - **Chmura Grentona** (aplikacja mobilna, Push) — świadomie wyłączona; zamiast niej MQTT + Home Assistant.
@@ -407,6 +413,7 @@ Piny, profile i uwagi do każdej płytki: [docs/DEVICES.md](docs/DEVICES.md). Wy
 | [Inne płytki ESP32-S3](docs/devices/other-esp32-s3.md) | ESP32-S3, 16 MB / 8 MB PSRAM | WiFi | własny transceiver RS485 |
 | [KinCony F8](docs/devices/kincony-f8.md), [KC868-A8v3](docs/devices/kincony-kc868-a8v3.md) | ESP32-S3 N16R8 | Ethernet W5500 | 8 przekaźników + 8 wejść jako IO_MODULE_DIN_8 |
 | [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](docs/devices/waveshare-esp32-s3-eth.md) | ESP32-S3R8, 16 MB flash | Ethernet W5500 (opcjonalnie PoE) | GATE HTTP; bez RS485 i RTC |
+| [ESP32-S31-Function-CoreBoard-1](docs/devices/esp32-s31-function-coreboard-1.md) | ESP32-S31-WROOM-3, 16 MB / 16 MB PSRAM | Ethernet 1 Gb/s YT8531 | GATE HTTP; target `esp32s31` |
 | [Grenton GATE](docs/devices/grenton-gate.md) | ESP32-WROVER-B | Ethernet LAN8720A | target `esp32` |
 
 Płytki dostępne w sklepach:

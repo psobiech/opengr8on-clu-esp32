@@ -1,6 +1,7 @@
 choice CLU_BOARD
     prompt "Board"
     default CLU_BOARD_GRENTON_GATE if IDF_TARGET_ESP32
+    default CLU_BOARD_ESP32_S31_FUNCTION_COREBOARD if IDF_TARGET_ESP32S31
     default CLU_BOARD_WAVESHARE_S3_RS485_CAN
     help
         Fixes the board's hardware: network interface, RS485 / I2C / Ethernet pins, RTC chip,
@@ -127,6 +128,21 @@ choice CLU_BOARD
             No RS485 and no RTC: meant for GATE HTTP. The PoE variant has the same pins.
             See docs/devices/waveshare-esp32-s3-eth.md.
 
+    config CLU_BOARD_ESP32_S31_FUNCTION_COREBOARD
+        bool "Espressif ESP32-S31-Function-CoreBoard-1 (YT8531, RGMII)"
+        depends on IDF_TARGET_ESP32S31
+        select CLU_ETH
+        set CLU_ETH_PHY_ADDR=0
+        set CLU_ETH_MDC_GPIO=5
+        set CLU_ETH_MDIO_GPIO=6
+        set CLU_ETH_PHY_RST_GPIO=7
+        set CLU_SETUP_BUTTON_GPIO=61 if CLU_SETUP_WINDOW_S != 0
+        help
+            Gigabit Ethernet: internal EMAC + YT8531 over RGMII (PHY address 0, MDC 5, MDIO 6,
+            reset 7; RGMII data and clock pins GPIO8-19 as in ESP-IDF's default). Setup button
+            GPIO61 (BOOT). No RS485 and no RTC: meant for GATE HTTP.
+            See docs/devices/esp32-s31-function-coreboard-1.md.
+
     config CLU_BOARD_CUSTOM
         bool "Custom"
         help
@@ -201,7 +217,8 @@ menuconfig CLU_ETH
     bool "Ethernet" if CLU_BOARD_CUSTOM
     default y if IDF_TARGET_ESP32
     help
-        Wired network: the ESP32's internal EMAC with an RMII PHY (Grenton GATE: LAN8720A), or
+        Wired network: the internal EMAC with an RMII PHY on the ESP32 (Grenton GATE: LAN8720A)
+        or an RGMII PHY on the ESP32-S31 (ESP32-S31-Function-CoreBoard-1: YT8531), or
         a WIZnet W5500 on SPI (any target; KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH). With Ethernet on, WiFi becomes
         optional (both can run in parallel); with Ethernet off, WiFi is always on. Ethernet has
         the default route when both have an address.
@@ -210,18 +227,20 @@ if CLU_ETH
 
     choice CLU_ETH_IF
         prompt "Interface"
-        default CLU_ETH_IF_EMAC if IDF_TARGET_ESP32
+        default CLU_ETH_IF_EMAC if IDF_TARGET_ESP32 || IDF_TARGET_ESP32S31
         default CLU_ETH_IF_W5500
 
         config CLU_ETH_IF_EMAC
-            bool "Internal EMAC + RMII PHY (Grenton GATE)"
-            depends on IDF_TARGET_ESP32
-            depends on CLU_BOARD_CUSTOM || CLU_BOARD_GRENTON_GATE
+            bool "Internal EMAC + PHY (Grenton GATE, ESP32-S31-Function-CoreBoard-1)"
+            depends on IDF_TARGET_ESP32 || IDF_TARGET_ESP32S31
+            depends on CLU_BOARD_CUSTOM || CLU_BOARD_GRENTON_GATE || CLU_BOARD_ESP32_S31_FUNCTION_COREBOARD
             help
-                Only the classic ESP32 has the EMAC.
+                ESP32: RMII PHY, fixed data pins, clock option below. ESP32-S31: RGMII PHY on
+                ESP-IDF's default data and clock pins (GPIO8-19), PHY clocked by its own crystal.
+                The ESP32-S3 has no EMAC.
         config CLU_ETH_IF_W5500
             bool "WIZnet W5500 on SPI (KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH)"
-            depends on !CLU_BOARD_GRENTON_GATE
+            depends on !CLU_BOARD_GRENTON_GATE && !CLU_BOARD_ESP32_S31_FUNCTION_COREBOARD
     endchoice
 
     if CLU_ETH_IF_W5500
@@ -272,14 +291,22 @@ if CLU_ETH
 
         choice CLU_ETH_PHY
             prompt "PHY chip"
+            default CLU_ETH_PHY_YT8531 if IDF_TARGET_ESP32S31
             default CLU_ETH_PHY_LAN87XX
             help
                 Generic uses only the standard IEEE 802.3 registers (reset, autonegotiation,
-                link / speed / duplex). It fits any compliant 10/100 PHY without its own driver,
+                link / speed / duplex). It fits any compliant PHY without its own driver,
                 e.g. JL1101; no chip ID check, so a wrong PHY address shows up as no link.
 
             config CLU_ETH_PHY_LAN87XX
                 bool "LAN8720A / LAN87xx (Grenton GATE)"
+                depends on IDF_TARGET_ESP32
+            config CLU_ETH_PHY_YT8531
+                bool "Motorcomm YT8531 (ESP32-S31-Function-CoreBoard-1)"
+                depends on IDF_TARGET_ESP32S31
+                help
+                    Generic IEEE 802.3 driver plus the YT8531's own set-up: autonegotiation turned
+                    back on after the reset, ~2 ns RGMII RX and TX clock delays.
             config CLU_ETH_PHY_GENERIC
                 bool "Generic IEEE 802.3 (JL1101 and other PHYs)"
                 depends on CLU_BOARD_CUSTOM
@@ -290,27 +317,36 @@ if CLU_ETH
             range -1 31
             default 0
             help
-                Strap address of the PHY on the MDIO bus. Grenton GATE: 0.
+                Strap address of the PHY on the MDIO bus. Grenton GATE and
+                ESP32-S31-Function-CoreBoard-1: 0.
 
         config CLU_ETH_MDC_GPIO
             int "SMI MDC GPIO" if CLU_BOARD_CUSTOM
-            range 0 33
+            range 0 33 if IDF_TARGET_ESP32
+            range 0 61
+            default 5 if IDF_TARGET_ESP32S31
             default 23
 
         config CLU_ETH_MDIO_GPIO
             int "SMI MDIO GPIO" if CLU_BOARD_CUSTOM
-            range 0 33
+            range 0 33 if IDF_TARGET_ESP32
+            range 0 61
+            default 6 if IDF_TARGET_ESP32S31
             default 18
 
         config CLU_ETH_PHY_RST_GPIO
             int "PHY reset GPIO (-1 = none)" if CLU_BOARD_CUSTOM
-            range -1 33
+            range -1 33 if IDF_TARGET_ESP32
+            range -1 61
+            default 7 if IDF_TARGET_ESP32S31
             default 2
             help
-                Pulsed low at start to reset the PHY. Grenton GATE: GPIO2.
+                Pulsed low at start to reset the PHY. Grenton GATE: GPIO2,
+                ESP32-S31-Function-CoreBoard-1: GPIO7.
 
         choice CLU_ETH_CLK
             prompt "RMII 50 MHz reference clock"
+            depends on IDF_TARGET_ESP32
             default CLU_ETH_CLK_EXT_IN_GPIO0
             help
                 RMII data pins are fixed on the ESP32 (TXEN 21, TXD0 19, TXD1 22, CRS_DV 27,
@@ -849,7 +885,7 @@ endif
 
 menuconfig CLU_RTC
     bool "Battery-backed RTC (I2C)" if CLU_BOARD_CUSTOM
-    default n if IDF_TARGET_ESP32
+    default n if IDF_TARGET_ESP32 || CLU_BOARD_WAVESHARE_S3_ETH || CLU_BOARD_ESP32_S31_FUNCTION_COREBOARD
     default y
     help
         Sets the clock at boot, before the scripts run, so they have the right time without
@@ -945,6 +981,7 @@ config CLU_SETUP_WINDOW_S
 
 config CLU_SETUP_BUTTON_GPIO
     int "Setup button GPIO (-1 = none)" if CLU_BOARD_CUSTOM
+    range -1 61 if IDF_TARGET_ESP32S31
     range -1 48
     default 34 if IDF_TARGET_ESP32
     default 0

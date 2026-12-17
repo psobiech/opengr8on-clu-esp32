@@ -1,0 +1,10 @@
+# ESP32-S31-WROOM-3 (ESP32-S31-Function-CoreBoard-1): 16 MB flash, 16 MB octal PSRAM.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_SPIRAM_MODE_OCT=y
+# EMAC RGMII 125 MHz TX clock from the audio PLL (unused otherwise). The driver's automatic choice is
+# the MPLL, which the PSRAM already holds at 400 MHz (200 MHz PSRAM clock): no divider gives 125 MHz
+# from it ("EMAC out frequency cannot be used ... 133333333 Hz") and the EMAC does not start.
+CONFIG_ETH_EMAC_RGMII_TX_CLK_SRC_APLL=y
+# The ESP32-S31's maximum (sdkconfig.defaults sets 240 MHz for ESP32 / ESP32-S3).
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_320=y

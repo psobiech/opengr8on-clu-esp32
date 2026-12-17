@@ -18,6 +18,9 @@ check("release GATE image: no bus", same(parseImageName("opengr8on-custom-esp32s
   { device: "custom-esp32s3", type: "gate", variant: null, memory: "N8R8", version: "v0.1.0", ota: false }));
 check("release GATE image of a named board", same(parseImageName("opengr8on-waveshare-esp32-s3-eth-gate-N16R8-v0.1.0-ota.bin"),
   { device: "waveshare-esp32-s3-eth", type: "gate", variant: null, memory: "N16R8", version: "v0.1.0", ota: true }));
+check("release GATE image: device name ending in a number, two-digit PSRAM",
+  same(parseImageName("opengr8on-esp32-s31-function-coreboard-1-gate-N16R16-v0.1.0.bin"),
+    { device: "esp32-s31-function-coreboard-1", type: "gate", variant: null, memory: "N16R16", version: "v0.1.0", ota: false }));
 check("release GATE ALARM image", same(parseImageName("opengr8on-custom-esp32s3-gate-alarm-N16R8-v0.1.0.bin"),
   { device: "custom-esp32s3", type: "gate", variant: "alarm", memory: "N16R8", version: "v0.1.0", ota: false }));
 check("GATE ALARM CI artifact: -ota, no version", same(parseImageName("opengr8on-custom-esp32s3-gate-alarm-N16R8-ota.bin"),

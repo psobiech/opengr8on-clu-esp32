@@ -8,7 +8,7 @@ import { DEVICES, otaImageName, parseImageName } from "./image_name.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 460800;
-const CHIPS = { 0: "ESP32", 9: "ESP32-S3" }; // esp_image_header_t chip_id
+const CHIPS = { 0: "ESP32", 9: "ESP32-S3", 32: "ESP32-S31" }; // esp_image_header_t chip_id
 const STORE = "opengr8on-flasher"; // non-secret form fields, per browser
 
 let image = null; // {bytes, chip, parts, name, appOnly}

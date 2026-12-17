@@ -8,6 +8,7 @@ Budowanie i opcje menuconfig: [README](../README.md).
 - [KinCony F8](devices/kincony-f8.md) — ESP32-S3, W5500, 8 przekaźników / 8 wejść
 - [KinCony KC868-A8v3](devices/kincony-kc868-a8v3.md) — ESP32-S3, W5500, 8 przekaźników / 8 wejść
 - [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md) — ESP32-S3, W5500 (opcjonalnie PoE), GATE HTTP
+- [Espressif ESP32-S31-Function-CoreBoard-1](devices/esp32-s31-function-coreboard-1.md) — ESP32-S31, gigabitowy Ethernet YT8531, GATE HTTP
 - [Grenton GATE](devices/grenton-gate.md) — ESP32-WROVER-B, Ethernet LAN8720A
 
 ## Wymagania pamięci
@@ -33,6 +34,7 @@ Building and menuconfig options: [README](../README.md).
 - [KinCony F8](devices/kincony-f8.md) — ESP32-S3, W5500, 8 relays / 8 inputs
 - [KinCony KC868-A8v3](devices/kincony-kc868-a8v3.md) — ESP32-S3, W5500, 8 relays / 8 inputs
 - [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md) — ESP32-S3, W5500 (optional PoE), GATE HTTP
+- [Espressif ESP32-S31-Function-CoreBoard-1](devices/esp32-s31-function-coreboard-1.md) — ESP32-S31, Gigabit Ethernet YT8531, GATE HTTP
 - [Grenton GATE](devices/grenton-gate.md) — ESP32-WROVER-B, LAN8720A Ethernet
 
 ## Memory requirements

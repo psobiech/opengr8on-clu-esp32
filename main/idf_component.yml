@@ -1,6 +1,6 @@
 dependencies:
   # Ethernet PHY / MAC drivers (CLU_ETH): moved out of ESP-IDF in v6.0.
-  # LAN8720A for the internal EMAC (only the ESP32 has one).
+  # LAN8720A for the ESP32's internal EMAC (the ESP32-S31's YT8531 uses ESP-IDF's generic PHY driver).
   espressif/lan87xx:
     version: "^1.1.0"
     rules:

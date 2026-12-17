@@ -38,7 +38,8 @@ class FirmwareReleaseTests(unittest.TestCase):
             assets = work / "assets"
             expected = {}
             for name in ("custom-esp32s3-gate-N16R8", "custom-esp32s3-gate-N8R8",
-                         "waveshare-esp32-s3-eth-gate-N16R8", "custom-esp32s3-gate-alarm-N16R8"):
+                         "waveshare-esp32-s3-eth-gate-N16R8", "esp32-s31-function-coreboard-1-gate-N16R16",
+                         "custom-esp32s3-gate-alarm-N16R8"):
                 expected[f"opengr8on-{name}-v-test.bin"] = f"{name}:full"
                 expected[f"opengr8on-{name}-v-test-ota.bin"] = f"{name}:ota"
                 expected[f"opengr8on-{name}-v-test.zip"] = {f"firmware/opengr8on-{name}-full.bin": f"{name}:full"}

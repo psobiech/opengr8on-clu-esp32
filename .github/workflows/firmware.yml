@@ -60,6 +60,14 @@ jobs:
       target: esp32s3
       capture-build-log: true
 
+  s31-coreboard:
+    name: Firmware (s31-coreboard)
+    uses: ./.github/workflows/build-firmware.yml
+    with:
+      preset: s31-coreboard # GATE HTTP on ESP32-S31-Function-CoreBoard-1 (Gigabit Ethernet, YT8531)
+      target: esp32s31
+      capture-build-log: true
+
   gate-alarm:
     name: Firmware (gate-alarm)
     uses: ./.github/workflows/build-firmware.yml
@@ -461,7 +469,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ firmware, gate-http, gate-http-N8R8, s3-eth, gate-alarm ]
+    needs: [ firmware, gate-http, gate-http-N8R8, s3-eth, s31-coreboard, gate-alarm ]
     runs-on: ubuntu-26.04
     permissions:
       contents: write

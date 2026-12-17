@@ -132,8 +132,8 @@ Szczegóły: [MQTT / Home Assistant](../README.md#mqtt--home-assistant).
 Szczegóły: [Sieć](../README.md#sieć).
 
 - WiFi STA: przypięcie do BSSID, tryb tylko WPA3, limit mocy nadawania.
-- Ethernet: wewnętrzny EMAC + PHY RMII (LAN8720A, generyczny IEEE 802.3, np. JL1101) na `esp32`
-  albo W5500 na SPI.
+- Ethernet: wewnętrzny EMAC + PHY RMII (LAN8720A, generyczny IEEE 802.3, np. JL1101) na `esp32`,
+  EMAC + PHY RGMII 1 Gb/s (YT8531) na `esp32s31` albo W5500 na SPI.
 - WiFi i Ethernet równolegle; trasa domyślna przez Ethernet; odpowiedzi wysyłane z adresu
   interfejsu rozmówcy.
 - DHCP albo statyczny adres IP dla każdego interfejsu (z OM).
@@ -279,6 +279,8 @@ Szczegóły: [DEVICES.md](DEVICES.md).
   RTC.
 - [Waveshare ESP32-S3-ETH / ESP32-S3-POE-ETH](devices/waveshare-esp32-s3-eth.md): Ethernet W5500
   (opcjonalnie PoE), GATE HTTP.
+- [ESP32-S31-Function-CoreBoard-1](devices/esp32-s31-function-coreboard-1.md): ESP32-S31, gigabitowy
+  Ethernet (EMAC + YT8531), GATE HTTP.
 - [Grenton GATE](devices/grenton-gate.md): ESP32-WROVER-B, Ethernet LAN8720A.
 - [Inne płytki ESP32-S3](devices/other-esp32-s3.md) z PSRAM i własnym transceiverem RS485.
 

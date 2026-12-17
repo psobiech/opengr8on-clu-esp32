@@ -387,6 +387,8 @@ static const char *chip_description(void);
 #define CLU_BOARD_NAME "KinCony KC868-A8v3"
 #elif CONFIG_CLU_BOARD_WAVESHARE_S3_ETH
 #define CLU_BOARD_NAME "Waveshare ESP32-S3-ETH"
+#elif CONFIG_CLU_BOARD_ESP32_S31_FUNCTION_COREBOARD
+#define CLU_BOARD_NAME "ESP32-S31-Function-CoreBoard-1"
 #else
 #define CLU_BOARD_NAME "Custom " CONFIG_IDF_TARGET " board"
 #endif

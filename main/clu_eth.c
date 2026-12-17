@@ -1,10 +1,11 @@
 /**
  * @file clu_eth.c
- * @brief Ethernet interface: ESP32 internal EMAC + RMII PHY (Grenton GATE: LAN8720A), or a WIZnet
- * W5500 on SPI (KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH).
+ * @brief Ethernet interface: internal EMAC + RMII PHY on the ESP32 (Grenton GATE: LAN8720A) or
+ * + RGMII PHY on the ESP32-S31 (ESP32-S31-Function-CoreBoard-1: YT8531), or a WIZnet W5500 on SPI
+ * (KinCony F8, KC868-A8v3, Waveshare ESP32-S3-ETH).
  *
  * EMAC PHY driver from CLU_ETH_PHY: LAN87xx, or the IDF generic IEEE 802.3 driver for PHYs without
- * their own (e.g. JL1101).
+ * their own (e.g. JL1101; the YT8531 with its RGMII delays set on top).
  *
  * Runs alongside the WiFi STA when both are enabled. Its own IP config (DHCP / static from OM) lives
  * in clu_net (CLU_NET_ETH). Ethernet gets a higher route priority than WiFi, so the default route
@@ -85,8 +86,8 @@ static esp_err_t eth_new(esp_eth_mac_t **mac, esp_eth_phy_t **phy)
     return *phy ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
-/** @brief W5500: set the chip's Ethernet MAC address (before esp_eth_start). */
-static void eth_set_mac(esp_eth_handle_t eth)
+/** @brief W5500, after the driver install and before esp_eth_start: set the chip's Ethernet MAC address. */
+static void eth_configure(esp_eth_handle_t eth)
 {
     uint8_t mac_address[6];
     if (esp_read_mac(mac_address, ESP_MAC_ETH) == ESP_OK) {
@@ -108,12 +109,31 @@ static void log_install_failed(esp_err_t err)
 #if CONFIG_CLU_ETH_PHY_LAN87XX
 #define ETH_NAME         "EMAC + LAN8720A"
 #define ETH_PHY_NEW(cfg) esp_eth_phy_new_lan87xx(cfg)
+#elif CONFIG_CLU_ETH_PHY_YT8531
+#define ETH_NAME         "EMAC + YT8531"
+#define ETH_PHY_NEW(cfg) esp_eth_phy_new_generic(cfg)
 #else
 #define ETH_NAME         "EMAC + generic 802.3 PHY"
 #define ETH_PHY_NEW(cfg) esp_eth_phy_new_generic(cfg)
 #endif
 
-#if CONFIG_CLU_ETH_CLK_EXT_IN_GPIO0
+#if CONFIG_CLU_ETH_PHY_YT8531
+// YT8531 extended registers: the address goes into register 0x1E, the value through 0x1F.
+#define YT8531_EXT_ADDRESS_REG       0x1E
+#define YT8531_EXT_DATA_REG          0x1F
+#define YT8531_EXT_CHIP_CONFIG       0xA001
+#define YT8531_RX_CLOCK_DELAY_ENABLE (1U << 8) // ~2 ns RGMII RX clock delay
+#define YT8531_EXT_RGMII_CONFIG1     0xA003
+#define YT8531_TX_DELAY_MASK         0x00FFU // tx_delay_sel [3:0] (1000 Mbps), tx_delay_sel_fe [7:4] (10/100)
+#define YT8531_TX_DELAY_2NS          0x00DDU // 13 steps of 150 ps in both fields
+
+static esp_err_t yt8531_update_ext_register(esp_eth_handle_t eth, uint32_t ext_register, uint32_t clear_mask,
+                                            uint32_t set_bits);
+#endif
+
+#if CONFIG_IDF_TARGET_ESP32S31
+// RGMII: data and clock pins (GPIO8-19) and the clock source (PHY crystal) from ETH_ESP32_EMAC_DEFAULT_CONFIG.
+#elif CONFIG_CLU_ETH_CLK_EXT_IN_GPIO0
 #define ETH_CLK_MODE EMAC_CLK_EXT_IN
 #define ETH_CLK_GPIO 0
 #elif CONFIG_CLU_ETH_CLK_OUT_GPIO0
@@ -127,37 +147,88 @@ static void log_install_failed(esp_err_t err)
 #define ETH_CLK_GPIO 17
 #endif
 
-/** @brief Create the internal EMAC + RMII PHY. */
+/** @brief Create the internal EMAC + PHY (RMII on the ESP32, RGMII on the ESP32-S31). */
 static esp_err_t eth_new(esp_eth_mac_t **mac, esp_eth_phy_t **phy)
 {
     eth_mac_config_t mac_cfg = ETH_MAC_DEFAULT_CONFIG();
     eth_esp32_emac_config_t emac_cfg = ETH_ESP32_EMAC_DEFAULT_CONFIG();
     emac_cfg.smi_gpio.mdc_num = CONFIG_CLU_ETH_MDC_GPIO;
     emac_cfg.smi_gpio.mdio_num = CONFIG_CLU_ETH_MDIO_GPIO;
+#if !CONFIG_IDF_TARGET_ESP32S31
     emac_cfg.clock_config.rmii.clock_mode = ETH_CLK_MODE;
     emac_cfg.clock_config.rmii.clock_gpio = ETH_CLK_GPIO;
+#endif
 
     eth_phy_config_t phy_cfg = ETH_PHY_DEFAULT_CONFIG();
     phy_cfg.phy_addr = CONFIG_CLU_ETH_PHY_ADDR;
     phy_cfg.reset_gpio_num = CONFIG_CLU_ETH_PHY_RST_GPIO;
+    // esp_eth_start does not wait for the autonegotiation it restarts (IEEE 802.3 PHY drivers: up to
+    // 4 s by default, the whole 4 s for a gigabit link, holding up the boot): the driver's link poll
+    // reports the link once it is negotiated.
+    phy_cfg.autonego_timeout_ms = 0;
 
     *mac = esp_eth_mac_new_esp32(&emac_cfg, &mac_cfg);
     *phy = *mac ? ETH_PHY_NEW(&phy_cfg) : NULL;
     return *phy ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
-/** @brief EMAC: the MAC address comes from eFuse already. */
-static void eth_set_mac(esp_eth_handle_t eth)
+/**
+ * @brief EMAC, after the driver install and before esp_eth_start: the MAC address comes from eFuse
+ * already. YT8531: autonegotiation back on (the PHY turns it off when the driver resets it, see
+ * ESP-IDF's Ethernet example) and the RGMII clock delays. On failure the driver still starts: the
+ * link may come up but not pass traffic.
+ */
+static void eth_configure(esp_eth_handle_t eth)
 {
+#if CONFIG_CLU_ETH_PHY_YT8531
+    bool autonegotiation = true;
+    esp_err_t err = esp_eth_ioctl(eth, ETH_CMD_S_AUTONEGO, &autonegotiation);
+    if (err == ESP_OK) {
+        err = yt8531_update_ext_register(eth, YT8531_EXT_CHIP_CONFIG, 0, YT8531_RX_CLOCK_DELAY_ENABLE);
+    }
+    if (err == ESP_OK) {
+        err = yt8531_update_ext_register(eth, YT8531_EXT_RGMII_CONFIG1, YT8531_TX_DELAY_MASK, YT8531_TX_DELAY_2NS);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "YT8531 set-up failed: %s", esp_err_to_name(err));
+    }
+#else
     (void)eth;
+#endif
 }
+
+#if CONFIG_CLU_ETH_PHY_YT8531
+/** @brief Read-modify-write a YT8531 extended register: clear clear_mask, then set set_bits. */
+static esp_err_t yt8531_update_ext_register(esp_eth_handle_t eth, uint32_t ext_register, uint32_t clear_mask,
+                                            uint32_t set_bits)
+{
+    uint32_t register_value = ext_register;
+    esp_eth_phy_reg_rw_data_t access = {.reg_addr = YT8531_EXT_ADDRESS_REG, .reg_value_p = &register_value};
+    esp_err_t err = esp_eth_ioctl(eth, ETH_CMD_WRITE_PHY_REG, &access);
+    access.reg_addr = YT8531_EXT_DATA_REG;
+    if (err == ESP_OK) {
+        err = esp_eth_ioctl(eth, ETH_CMD_READ_PHY_REG, &access);
+    }
+    if (err == ESP_OK) {
+        register_value = (register_value & ~clear_mask) | set_bits;
+        err = esp_eth_ioctl(eth, ETH_CMD_WRITE_PHY_REG, &access);
+    }
+    return err;
+}
+#endif
 
 /** @brief Pins for the driver-install error log (no PHY answering: wrong address / clock). */
 static void log_install_failed(esp_err_t err)
 {
+#if CONFIG_IDF_TARGET_ESP32S31
+    ESP_LOGE(TAG, "driver install failed: %s (" ETH_NAME " addr %d, MDC %d, MDIO %d, reset %d)",
+             esp_err_to_name(err), CONFIG_CLU_ETH_PHY_ADDR, CONFIG_CLU_ETH_MDC_GPIO, CONFIG_CLU_ETH_MDIO_GPIO,
+             CONFIG_CLU_ETH_PHY_RST_GPIO);
+#else
     ESP_LOGE(TAG, "driver install failed: %s (" ETH_NAME " addr %d, MDC %d, MDIO %d, clock GPIO%d %s)",
              esp_err_to_name(err), CONFIG_CLU_ETH_PHY_ADDR, CONFIG_CLU_ETH_MDC_GPIO, CONFIG_CLU_ETH_MDIO_GPIO,
              ETH_CLK_GPIO, ETH_CLK_MODE == EMAC_CLK_EXT_IN ? "in" : "out");
+#endif
 }
 
 #endif // CONFIG_CLU_ETH_IF_W5500
@@ -172,8 +243,8 @@ static void on_eth(void *arg, esp_event_base_t base, int32_t id, void *data)
         eth_duplex_t duplex = ETH_DUPLEX_HALF;
         esp_eth_ioctl(eth_handle, ETH_CMD_G_SPEED, &speed);
         esp_eth_ioctl(eth_handle, ETH_CMD_G_DUPLEX_MODE, &duplex);
-        ESP_LOGI(TAG, "link up, %s Mbps %s duplex", speed == ETH_SPEED_100M ? "100" : "10",
-                 duplex == ETH_DUPLEX_FULL ? "full" : "half");
+        const char *speed_mbps = speed == ETH_SPEED_1000M ? "1000" : speed == ETH_SPEED_100M ? "100" : "10";
+        ESP_LOGI(TAG, "link up, %s Mbps %s duplex", speed_mbps, duplex == ETH_DUPLEX_FULL ? "full" : "half");
         break;
     }
     case ETHERNET_EVENT_DISCONNECTED: ESP_LOGW(TAG, "link down"); break;
@@ -208,7 +279,7 @@ void clu_eth_start(void)
         esp_netif_destroy(netif);
         return;
     }
-    eth_set_mac(eth);
+    eth_configure(eth);
     ESP_ERROR_CHECK(esp_netif_attach(netif, esp_eth_new_netif_glue(eth)));
     ESP_ERROR_CHECK(esp_event_handler_register(ETH_EVENT, ESP_EVENT_ANY_ID, on_eth, NULL));
     clu_net_init(CLU_NET_ETH, netif); // after attach: DHCP / static needs the started netif driver

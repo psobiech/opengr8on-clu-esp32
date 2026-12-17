@@ -222,13 +222,17 @@ $(OUT)/test_main_alarm: test_main.c $(MAIN)/main.c $(STUBS) $(HDRS)
 	$(TCC) $(HOST_CFLAGS) $(MAIN_INC) -I$(COMP)/clu_satel/include -DCONFIG_CLU_TFBUS=0 -DCONFIG_CLU_DEVICE_GATE_ALARM=1 \
 	    -DCONFIG_CLU_SATEL=1 -o $@ test_main.c -lm
 
-# Ethernet (main/clu_eth.c, included by the test): internal EMAC + LAN8720A, and the W5500 on SPI.
+# Ethernet (main/clu_eth.c, included by the test): internal EMAC + LAN8720A (RMII), ESP32-S31 EMAC +
+# YT8531 (RGMII), and the W5500 on SPI.
 ETH_CC = $(TCC) $(HOST_CFLAGS) -Istubs -I$(MAIN) -o $@ test_eth.c
 $(OUT)/test_eth_emac: test_eth.c $(MAIN)/clu_eth.c $(STUBS) $(HDRS)
 	$(ETH_CC)
 
 $(OUT)/test_eth_w5500: test_eth.c $(MAIN)/clu_eth.c $(STUBS) $(HDRS)
 	$(ETH_CC) -DCONFIG_CLU_ETH_IF_W5500=1
+
+$(OUT)/test_eth_rgmii: test_eth.c $(MAIN)/clu_eth.c $(STUBS) $(HDRS)
+	$(ETH_CC) -DCONFIG_IDF_TARGET_ESP32S31=1
 
 # AES (clu_crypto.c) against the host's mbedtls 3.6 PSA API (Arch: mbedtls3; elsewhere set
 # MBEDTLS3_INC / MBEDTLS3_LIB). Skipped by `make test` when the headers are missing.
@@ -241,7 +245,7 @@ $(OUT)/test_crypto: test_crypto.c $(COMP)/clu_crypto/clu_crypto.c $(PROTO)/clu_k
 
 HAVE_MBEDTLS3 := $(wildcard $(MBEDTLS3_INC)/psa/crypto.h)
 
-C_TESTS := test_proto test_proto_props test_drivers test_master test_udp test_udp_nobus test_uart test_localio test_localio_sensors test_localio_hw test_localio_f8 test_localio_a8v3 test_sys test_crash test_tftp test_telnet test_ota test_mqttc test_httpc test_satelc test_mysensors test_lua test_main test_main_nobus test_main_mysensors test_main_gate test_main_alarm test_time_nortc test_rtc test_display test_oled test_eth_emac test_eth_w5500
+C_TESTS := test_proto test_proto_props test_drivers test_master test_udp test_udp_nobus test_uart test_localio test_localio_sensors test_localio_hw test_localio_f8 test_localio_a8v3 test_sys test_crash test_tftp test_telnet test_ota test_mqttc test_httpc test_satelc test_mysensors test_lua test_main test_main_nobus test_main_mysensors test_main_gate test_main_alarm test_time_nortc test_rtc test_display test_oled test_eth_emac test_eth_rgmii test_eth_w5500
 C_TESTS := $(addprefix $(OUT)/,$(C_TESTS) $(if $(HAVE_MBEDTLS3),test_crypto))
 
 .PHONY: test test-c clean coverage
@@ -258,6 +262,7 @@ test-c: $(C_TESTS)
 	$(OUT)/test_display
 	$(OUT)/test_oled 2>/dev/null
 	$(OUT)/test_eth_emac 2>/dev/null
+	$(OUT)/test_eth_rgmii 2>/dev/null
 	$(OUT)/test_eth_w5500 2>/dev/null
 	$(OUT)/test_uart 2>/dev/null
 	$(OUT)/test_localio

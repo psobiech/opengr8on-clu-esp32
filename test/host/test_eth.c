@@ -1,6 +1,7 @@
 // Host tests for the Ethernet interface (main/clu_eth.c, included: state is static): driver set-up
-// and teardown on failure, the netif route priority, MAC address, link events. Built twice: the
-// internal EMAC with a LAN8720A (default) and the W5500 on SPI (CONFIG_CLU_ETH_IF_W5500=1).
+// and teardown on failure, the netif route priority, MAC address, link events. Built three times:
+// the internal EMAC with a LAN8720A over RMII (default), the ESP32-S31 EMAC with a YT8531 over RGMII
+// (CONFIG_IDF_TARGET_ESP32S31=1) and the W5500 on SPI (CONFIG_CLU_ETH_IF_W5500=1).
 #include <stdio.h>
 #include <string.h>
 
@@ -13,6 +14,12 @@
 #define CONFIG_CLU_ETH_SPI_INT_GPIO  2
 #define CONFIG_CLU_ETH_SPI_RST_GPIO  1
 #define CONFIG_CLU_ETH_SPI_CLOCK_MHZ 20
+#elif CONFIG_IDF_TARGET_ESP32S31
+#define CONFIG_CLU_ETH_PHY_YT8531     1
+#define CONFIG_CLU_ETH_PHY_ADDR       0
+#define CONFIG_CLU_ETH_MDC_GPIO       5
+#define CONFIG_CLU_ETH_MDIO_GPIO      6
+#define CONFIG_CLU_ETH_PHY_RST_GPIO   7
 #else
 #define CONFIG_CLU_ETH_PHY_LAN87XX    1
 #define CONFIG_CLU_ETH_CLK_EXT_IN_GPIO0 1
@@ -42,6 +49,7 @@ typedef enum {
     FAIL_PHY,
     FAIL_DRIVER_INSTALL,
     FAIL_READ_MAC,
+    FAIL_PHY_REGISTER,
 } fail_step_t;
 
 const char *const ETH_EVENT = "ETH_EVENT";
@@ -80,6 +88,14 @@ static spi_device_interface_config_t s_last_spi_device;
 #else
 static eth_esp32_emac_config_t s_last_emac_config;
 #endif
+#if CONFIG_CLU_ETH_PHY_YT8531
+// YT8531 extended registers behind 0x1E (address) / 0x1F (data), as reset values plus writes.
+static uint32_t s_phy_ext_address;
+static uint32_t s_phy_ext_chip_config, s_phy_ext_rgmii_config1;
+static int s_phy_register_writes;
+static bool s_autonegotiation_set;
+static int s_autonegotiation_sets;
+#endif
 
 static void test_failures(void);
 static void test_start(void);
@@ -89,6 +105,10 @@ static esp_err_t delete_mac(esp_eth_mac_t *mac);
 static esp_err_t delete_phy(esp_eth_phy_t *phy);
 static esp_eth_mac_t *new_mac(const eth_mac_config_t *config);
 static esp_eth_phy_t *new_phy(const eth_phy_config_t *config);
+#if CONFIG_CLU_ETH_PHY_YT8531
+static esp_err_t phy_register_access(esp_eth_io_cmd_t cmd, esp_eth_phy_reg_rw_data_t *access);
+static uint32_t *phy_ext_register(uint32_t ext_address);
+#endif
 
 int main(void)
 {
@@ -179,11 +199,29 @@ static void test_start(void)
     clu_eth_start();
     check("no chip MAC: W5500 keeps its own, started", s_mac_sets == 0 && s_starts == 1);
 #else
+    check("EMAC: MAC address left to the eFuse", s_mac_sets == 0);
+    check("EMAC: start does not wait for autonegotiation", s_last_phy_config.autonego_timeout_ms == 0);
+#if !CONFIG_CLU_ETH_PHY_YT8531
     check("EMAC: SMI pins", s_last_emac_config.smi_gpio.mdc_num == 23 && s_last_emac_config.smi_gpio.mdio_num == 18);
     check("EMAC: external RMII clock in on GPIO0", s_last_emac_config.clock_config.rmii.clock_mode == EMAC_CLK_EXT_IN &&
                                                        s_last_emac_config.clock_config.rmii.clock_gpio == 0);
     check("PHY address and reset pin", s_last_phy_config.phy_addr == 1 && s_last_phy_config.reset_gpio_num == 5);
-    check("EMAC: MAC address left to the eFuse", s_mac_sets == 0);
+#else
+    check("PHY address and reset pin", s_last_phy_config.phy_addr == 0 && s_last_phy_config.reset_gpio_num == 7);
+    check("RGMII: SMI pins, RMII clock fields left at the default",
+          s_last_emac_config.smi_gpio.mdc_num == 5 && s_last_emac_config.smi_gpio.mdio_num == 6 &&
+              s_last_emac_config.clock_config.rmii.clock_mode == EMAC_CLK_DEFAULT &&
+              s_last_emac_config.clock_config.rmii.clock_gpio == 0);
+    check("YT8531: autonegotiation turned back on", s_autonegotiation_sets == 1 && s_autonegotiation_set);
+    check("YT8531: RX clock delay on, other chip config bits kept", s_phy_ext_chip_config == 0x8164);
+    check("YT8531: TX delays 13 x 150 ps, upper RGMII config bits kept", s_phy_ext_rgmii_config1 == 0xA5DD);
+
+    reset_fakes();
+    s_fail_step = FAIL_PHY_REGISTER;
+    clu_eth_start();
+    check("YT8531 register access fails: stops there, driver still started",
+          s_phy_register_writes == 0 && s_phy_ext_rgmii_config1 == 0xA500 && s_starts == 1);
+#endif
 #endif
 }
 
@@ -198,9 +236,12 @@ static void test_link_events(void)
     s_link_speed = ETH_SPEED_10M;
     s_link_duplex = ETH_DUPLEX_HALF;
     s_eth_handler(NULL, ETH_EVENT, ETHERNET_EVENT_CONNECTED, &eth_handle);
+    s_link_speed = ETH_SPEED_1000M;
+    s_link_duplex = ETH_DUPLEX_FULL;
+    s_eth_handler(NULL, ETH_EVENT, ETHERNET_EVENT_CONNECTED, &eth_handle);
     s_eth_handler(NULL, ETH_EVENT, ETHERNET_EVENT_DISCONNECTED, NULL);
     s_eth_handler(NULL, ETH_EVENT, ETHERNET_EVENT_START, NULL);
-    check("link up: speed and duplex asked for the log, twice each", s_link_queries == 4);
+    check("link up: speed and duplex asked for the log, three times each", s_link_queries == 6);
     check("link events change nothing else", s_mac_sets == 0 && s_starts == 0);
 }
 
@@ -215,6 +256,14 @@ static void reset_fakes(void)
     s_eth_handler = NULL;
 #if CONFIG_CLU_ETH_IF_W5500
     s_spi_bus_inits = 0;
+#endif
+#if CONFIG_CLU_ETH_PHY_YT8531
+    s_phy_ext_address = 0;
+    s_phy_ext_chip_config = 0x8064;    // a reset value with other bits set, RX delay off
+    s_phy_ext_rgmii_config1 = 0xA500;  // TX delays 0, upper bits set
+    s_phy_register_writes = 0;
+    s_autonegotiation_set = false;
+    s_autonegotiation_sets = 0;
 #endif
 }
 
@@ -301,6 +350,16 @@ esp_err_t esp_eth_ioctl(esp_eth_handle_t hdl, esp_eth_io_cmd_t cmd, void *data)
         *(eth_duplex_t *)data = s_link_duplex;
         s_link_queries++;
         break;
+#if CONFIG_CLU_ETH_PHY_YT8531
+    case ETH_CMD_S_AUTONEGO:
+        s_autonegotiation_set = *(bool *)data;
+        s_autonegotiation_sets++;
+        break;
+    case ETH_CMD_READ_PHY_REG:
+    case ETH_CMD_WRITE_PHY_REG: return phy_register_access(cmd, data);
+#else
+    default: break;
+#endif
     }
     return ESP_OK;
 }
@@ -351,12 +410,50 @@ esp_eth_mac_t *esp_eth_mac_new_esp32(const eth_esp32_emac_config_t *esp32_config
     return new_mac(config);
 }
 
+#if CONFIG_CLU_ETH_PHY_YT8531
+esp_eth_phy_t *esp_eth_phy_new_generic(const eth_phy_config_t *config)
+#else
 esp_eth_phy_t *esp_eth_phy_new_lan87xx(const eth_phy_config_t *config)
+#endif
 {
     return new_phy(config);
 }
 #endif
 
+#if CONFIG_CLU_ETH_PHY_YT8531
+// ---------------------------------------------------------------- fakes: YT8531 registers
+static esp_err_t phy_register_access(esp_eth_io_cmd_t cmd, esp_eth_phy_reg_rw_data_t *access)
+{
+    if (s_fail_step == FAIL_PHY_REGISTER) {
+        return ESP_ERR_TIMEOUT;
+    }
+    if (cmd == ETH_CMD_WRITE_PHY_REG && access->reg_addr == 0x1E) {
+        s_phy_ext_address = *access->reg_value_p;
+        return ESP_OK;
+    }
+    uint32_t *ext_register = access->reg_addr == 0x1F ? phy_ext_register(s_phy_ext_address) : NULL;
+    if (ext_register == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cmd == ETH_CMD_READ_PHY_REG) {
+        *access->reg_value_p = *ext_register;
+    } else {
+        *ext_register = *access->reg_value_p;
+        s_phy_register_writes++;
+    }
+    return ESP_OK;
+}
+
+static uint32_t *phy_ext_register(uint32_t ext_address)
+{
+    switch (ext_address) {
+    case 0xA001: return &s_phy_ext_chip_config;
+    case 0xA003: return &s_phy_ext_rgmii_config1;
+    default: return NULL;
+    }
+}
+
+#endif
 // ---------------------------------------------------------------- fakes: MAC / PHY objects
 static esp_eth_phy_t *new_phy(const eth_phy_config_t *config)
 {

@@ -31,6 +31,12 @@ jobs:
           restore-keys: |
             ccache-firmware-${{ runner.os }}-${{ runner.arch }}-esp-idf-v6.1.1-${{ inputs.target }}-${{ inputs.preset }}-${{ hashFiles('CMakePresets.json', 'configs/**', 'dependencies.lock', 'components/**/idf_component.yml', 'main/idf_component.yml') }}-
 
+      - name: Version
+        id: version
+        # read before the release settings modify the tree, so --dirty stays clean; passed to the build as
+        # PROJECT_VER (ESP-IDF runs its own git describe only when PROJECT_VER is not set)
+        run: echo "version=$(git describe --tags --always --dirty)" >> "$GITHUB_OUTPUT"
+
       - name: Use release compiler settings
         # appended to base defaults -> later lines override CONFIG_COMPILER_OPTIMIZATION_DEBUG for every preset
         run: cat configs/sdkconfig.defaults.release >> configs/sdkconfig.defaults
@@ -43,7 +49,7 @@ jobs:
           target: ${{ inputs.target }}
           path: '.'
           extra_docker_args: -v ./.ccache:/root/.ccache -e CCACHE_DIR=/root/.ccache -e CCACHE_BASEDIR=/project -e CCACHE_MAXSIZE=2G
-          command: idf.py --ccache --preset ${{ inputs.preset }} build merge-bin
+          command: idf.py --ccache --preset ${{ inputs.preset }} -D PROJECT_VER=${{ steps.version.outputs.version }} build merge-bin
 
       - name: ESP-IDF build with log capture
         if: ${{ inputs.capture-build-log }}
@@ -55,7 +61,7 @@ jobs:
           extra_docker_args: -v ./.ccache:/root/.ccache -e CCACHE_DIR=/root/.ccache -e CCACHE_BASEDIR=/project -e CCACHE_MAXSIZE=2G
           command: |
             set -euo pipefail
-            idf.py --ccache --preset ${{ inputs.preset }} build merge-bin 2>&1 | tee idf-build.log
+            idf.py --ccache --preset ${{ inputs.preset }} -D PROJECT_VER=${{ steps.version.outputs.version }} build merge-bin 2>&1 | tee idf-build.log
 
       - name: Upload build log
         if: ${{ always() && inputs.capture-build-log }}
@@ -89,8 +95,7 @@ jobs:
              "$bdir/flash_args" "$bdir/flasher_args.json" "$out/"
           cp tools/mknvs.py "$out/"
           echo "${{ inputs.target }}" > "$out/CHIP"
-          git checkout -- configs/sdkconfig.defaults  # undo release append so --dirty stays clean
-          git describe --tags --always --dirty > "$out/VERSION"
+          echo "${{ steps.version.outputs.version }}" > "$out/VERSION"
           ls -lR "$out"
 
       - name: Upload firmware

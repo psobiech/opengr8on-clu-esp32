@@ -2,7 +2,7 @@
 import { ESPLoader, Transport } from "https://unpkg.com/esptool-js@0.7.0/bundle.js";
 import { buildCfgImage, parseCfgImage, validate, CFG_OFFSET, CFG_SIZE, KEYS } from "./nvs.js";
 import { LANGS, apply, getLang, setLang, t } from "./i18n.js";
-import { CONSOLE_BAUD, Monitor } from "./monitor.js";
+import { CONSOLE_BAUD, HttpError, LogView, Monitor, NetMonitor } from "./monitor.js";
 import { appImage, appImageLength, basicAuth, cluBase } from "./ota.js";
 import { DEVICES, otaImageName, parseImageName } from "./image_name.js";
 
@@ -364,11 +364,7 @@ function otaFallback(base, app) {
 async function otaFlash() {
   const withCfg = writeCfg();
   if (!withCfg && !image) throw new UiError("err_select_fw");
-  const base = cluBase(otaHost.value);
-  if (!base) throw new UiError("err_clu_addr");
-  const password = $("ota-pw").value;
-  const passwordLength = new TextEncoder().encode(password).length;
-  if (passwordLength < 8 || passwordLength > 64) throw new UiError("err_ota_pass");
+  const { base, password } = otaTarget();
   let body, path, passwordOkStatus; // the empty probe request: its status when the password is right
   if (withCfg) {
     if (!checkSettings()) return;
@@ -427,40 +423,92 @@ async function otaFlash() {
   }
 }
 
-// ---------------------------------------------------------------- UART log
-const monEl = $("mon-log");
-const monitor = new Monitor(monEl, {
-  note: (key) => `--- ${t(`mon_${key}`)} ---`,
-  onState: (on) => {
-    $("mon").hidden = false;
-    $("mon-stop").disabled = !on;
-    $("mon-reset").disabled = !on;
-    $("mon-state").textContent = t(on ? "mon_on" : "mon_off", { baud: CONSOLE_BAUD });
-  },
-});
+/** CLU address and OTA password from the form (network update and network log). */
+function otaTarget() {
+  const base = cluBase(otaHost.value);
+  if (!base) throw new UiError("err_clu_addr");
+  const password = $("ota-pw").value;
+  const passwordLength = new TextEncoder().encode(password).length;
+  if (passwordLength < 8 || passwordLength > 64) throw new UiError("err_ota_pass");
+  return { base, password };
+}
 
-async function startMonitor(port, reset) {
+// ---------------------------------------------------------------- log: UART (USB) or the CLU's GET /log (network)
+const monEl = $("mon-log");
+const logView = new LogView(monEl);
+const note = (key) => `--- ${t(`mon_${key}`)} ---`;
+let netBase = ""; // CLU the network log is connected to
+const uartMonitor = new Monitor(logView, {
+  note,
+  onState: (on) => showMonitor(uartMonitor, on, t(on ? "mon_on" : "mon_off", { baud: CONSOLE_BAUD })),
+});
+const netMonitor = new NetMonitor(logView, {
+  note,
+  onState: (on) => showMonitor(netMonitor, on, t(on ? "mon_on_net" : "mon_off", { base: netBase })),
+});
+let monitor = uartMonitor; // the source the log panel shows
+
+/** Show the log panel for @p source (started / stopped). */
+function showMonitor(source, on, stateText) {
+  monitor = source;
+  const net = source === netMonitor;
+  $("mon").hidden = false;
+  $("mon-title").dataset.i18n = net ? "mon_title_net" : "mon_title";
+  $("mon-title").textContent = t($("mon-title").dataset.i18n);
+  $("mon-reset").hidden = net; // no reset line over the network
+  $("mon-stop").disabled = !on;
+  $("mon-reset").disabled = !on;
+  $("mon-state").textContent = stateText;
+}
+
+async function startUartMonitor(port, reset) {
   try {
-    await monitor.start(port, { reset });
+    await uartMonitor.start(port, { reset });
     monEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (error) {
     log(`\n${t("error")}: ${t("mon_fail")} (${error?.message || error})`);
   }
 }
 
-$("mon-open").addEventListener("click", async () => {
-  await monitor.stop();
+/** Open the log of the CLU at the OTA address (GET /log, OTA password): history first, then live. */
+async function startNetMonitor() {
+  const { base, password } = otaTarget();
+  await uartMonitor.stop();
+  netBase = base;
+  logView.clear(); // the CLU sends its buffered history again
   try {
-    await startMonitor(await navigator.serial.requestPort(), false);
+    await netMonitor.start(`${base}/log`, basicAuth(password));
+  } catch (error) {
+    if (!(error instanceof HttpError)) throw new UiError("err_log_blocked");
+    if (error.status === 401) throw new UiError("err_ota_auth");
+    if (error.status === 404) throw new UiError("err_log_off");
+    throw new UiError("err_ota_unexpected", { status: error.status });
+  }
+  monEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+$("mon-open").addEventListener("click", async () => {
+  if (otaMode()) {
+    try {
+      await startNetMonitor();
+    } catch (error) {
+      log(`\n${t("error")}: ${error?.message || error}`);
+    }
+    return;
+  }
+  await uartMonitor.stop();
+  try {
+    await startUartMonitor(await navigator.serial.requestPort(), false);
   } catch { /* port chooser closed */ }
 });
-$("mon-reset").addEventListener("click", () => monitor.reset().catch(() => {}));
+$("mon-reset").addEventListener("click", () => uartMonitor.reset().catch(() => {}));
 $("mon-stop").addEventListener("click", () => monitor.stop());
-$("mon-clear").addEventListener("click", () => monitor.clear());
+$("mon-clear").addEventListener("click", () => logView.clear());
 $("mon-save").addEventListener("click", () => {
-  const url = URL.createObjectURL(new Blob([monitor.text()], { type: "text/plain" }));
+  const url = URL.createObjectURL(new Blob([logView.text()], { type: "text/plain" }));
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-  Object.assign(document.createElement("a"), { href: url, download: `clu-uart-${stamp}.log` }).click();
+  const source = monitor === netMonitor ? "net" : "uart";
+  Object.assign(document.createElement("a"), { href: url, download: `clu-${source}-${stamp}.log` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
@@ -477,9 +525,17 @@ function syncMode() {
   btn.dataset.i18n = ota ? (writeCfg() ? "ota_cfg_btn" : "ota_btn") : "flash_btn";
   btn.textContent = t(btn.dataset.i18n);
   btn.disabled = !ota && !hasSerial;
-  // the UART log needs the board on USB: off (and closed) for the network update
-  $("mon-open").disabled = ota || !hasSerial;
-  if (ota && !$("mon").hidden) monitor.stop().finally(() => { $("mon").hidden = mode() === "ota" || $("mon").hidden; });
+  // the log button opens the UART log (board on USB) or, for the network update, the CLU's log over
+  // the network; the panel of the other one is closed
+  $("mon-open").disabled = !ota && !hasSerial;
+  $("mon-open").dataset.i18n = ota ? "mon_open_net" : "mon_open";
+  $("mon-open").textContent = t($("mon-open").dataset.i18n);
+  const otherSource = ota ? uartMonitor : netMonitor;
+  if (monitor === otherSource && !$("mon").hidden) {
+    otherSource.stop().finally(() => {
+      if (monitor === otherSource && otaMode() === ota) $("mon").hidden = true;
+    });
+  }
 }
 for (const r of document.querySelectorAll("input[name=mode]")) r.addEventListener("change", syncMode);
 if (!hasSerial) $("no-serial").hidden = false;
@@ -501,11 +557,11 @@ btn.addEventListener("click", async () => {
       await otaFlash();
       return;
     }
-    await monitor.stop(); // frees the port for the flasher
+    await uartMonitor.stop(); // frees the port for the flasher
     const port = await flash();
     if (port) {
-      monitor.clear();
-      await startMonitor(port, true);
+      logView.clear();
+      await startUartMonitor(port, true);
     }
   } catch (error) {
     if (error?.name !== "NotFoundError") log(`\n${t("error")}: ${error?.message || error}`); // NotFoundError = port chooser closed

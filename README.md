@@ -138,7 +138,9 @@ na CLU, więc uzupełnij też WiFi i MQTT). CLU wysyła nagłówki
 CORS dla `CLU_OTA_CORS_ORIGIN` (domyślnie `https://psobiech.github.io`), ale strona HTTPS może połączyć się z
 adresem HTTP w sieci lokalnej tylko w przeglądarce z dostępem do sieci lokalnej (Chrome, po zgodzie
 użytkownika). Gdy połączenie zostanie zablokowane (Firefox, Safari, odmowa), flasher daje link do
-strony samej CLU i zapisuje obraz aplikacji do wybrania tam.
+strony samej CLU i zapisuje obraz aplikacji do wybrania tam. **Pokaż log CLU (sieć)** w tym trybie pokazuje
+log CLU (to samo hasło, `GET /log`), także w trakcie aktualizacji i po restarcie (łączy się ponownie).
+Bez przeglądarki: `curl -N -u ota:HASLO http://IP_CLU:8080/log`. Wymaga logu telnet (`CLU_TELNET`).
 
 Uwaga: obrazy `waveshare-esp32-s3-rs485-can`, `kincony-f8`, `kincony-kc868-a8v3`, `waveshare-esp32-s3-eth` i `custom-esp32s3` to ten sam układ (`esp32s3`) — CLU
 nie odróżni płytki, wgraj obraz właściwy dla swojej.

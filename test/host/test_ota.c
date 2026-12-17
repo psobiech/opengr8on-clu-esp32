@@ -1,6 +1,7 @@
 // Host tests for network updates (clu_ota.c, included: auth, base64 and the POST handler are
 // static). The HTTP server and the OTA API are fakes: a request is an Authorization header plus a
-// body delivered in scripted chunks / timeouts; flash writes are collected in a buffer.
+// body delivered in scripted chunks / timeouts; flash writes are collected in a buffer. The log
+// buffer (clu_telnet) is a script of reads; the GET /log task runs inline in xTaskCreate.
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +20,7 @@ static void check(const char *name, int cond)
 // ---------------------------------------------------------------- fake HTTP server
 static httpd_config_t s_hc;
 static esp_err_t s_start_rc = ESP_OK;
-static httpd_uri_t s_uris[8], s_uri, s_cfg_uri; // all registered; s_uri = POST /ota, s_cfg_uri = POST /cfg
+static httpd_uri_t s_uris[8], s_uri, s_cfg_uri, s_log_uri; // all registered; POST /ota, POST /cfg, GET /log
 static int s_nuris;
 esp_err_t httpd_start(httpd_handle_t *h, const httpd_config_t *c)
 {
@@ -31,6 +32,7 @@ esp_err_t httpd_register_uri_handler(httpd_handle_t h, const httpd_uri_t *u)
 {
     s_uris[s_nuris++] = *u;
     if (u->method == HTTP_POST) (!strcmp(u->uri, "/cfg") ? &s_cfg_uri : &s_uri)[0] = *u;
+    if (u->method == HTTP_GET && !strcmp(u->uri, "/log")) s_log_uri = *u;
     return ESP_OK;
 }
 
@@ -66,7 +68,7 @@ int httpd_req_recv(httpd_req_t *r, char *buf, size_t len)
 }
 static char s_status[64], s_resp[256], s_www[64], s_acao[128], s_hdrs[512], s_type[64];
 static char s_page[8192];
-static int s_chunks_end;
+static int s_chunks_end, s_chunk_calls, s_chunk_fail_at, s_keepalives; // s_chunk_fail_at: Nth call fails (1-based)
 esp_err_t httpd_resp_set_status(httpd_req_t *r, const char *st)
 {
     strcpy(s_status, st);
@@ -87,6 +89,13 @@ esp_err_t httpd_resp_send(httpd_req_t *r, const char *b, ssize_t n)
 }
 esp_err_t httpd_resp_send_chunk(httpd_req_t *r, const char *b, ssize_t n)
 {
+    if (++s_chunk_calls == s_chunk_fail_at) {
+        return ESP_FAIL;
+    }
+    if (b && n == 1 && !b[0]) {
+        s_keepalives++;
+        return ESP_OK;
+    }
     if (!b) {
         s_chunks_end++;
         return ESP_OK;
@@ -103,6 +112,51 @@ esp_err_t httpd_resp_sendstr(httpd_req_t *r, const char *s)
 {
     strcat(s_resp, s);
     return ESP_OK;
+}
+
+// async requests (GET /log): the copy is a static; the stream task runs inline
+static httpd_req_t s_async_req;
+static esp_err_t s_async_rc;
+static int s_async_begins, s_async_completes, s_trigger_closes, s_task_deletes;
+static BaseType_t s_task_create_rc = pdPASS;
+esp_err_t httpd_req_async_handler_begin(httpd_req_t *r, httpd_req_t **out)
+{
+    s_async_begins++;
+    if (s_async_rc != ESP_OK) return s_async_rc;
+    s_async_req = *r;
+    *out = &s_async_req;
+    return ESP_OK;
+}
+esp_err_t httpd_req_async_handler_complete(httpd_req_t *r) { s_async_completes++; return ESP_OK; }
+int httpd_req_to_sockfd(httpd_req_t *r) { return 9; }
+esp_err_t httpd_sess_trigger_close(httpd_handle_t h, int fd) { s_trigger_closes++; return ESP_OK; }
+BaseType_t xTaskCreate(void (*fn)(void *), const char *name, uint32_t stack, void *arg, UBaseType_t prio, TaskHandle_t *h)
+{
+    if (s_task_create_rc != pdPASS) return s_task_create_rc;
+    fn(arg);
+    return pdPASS;
+}
+void vTaskDelete(TaskHandle_t t) { s_task_deletes++; }
+
+// ---------------------------------------------------------------- fake log buffer (clu_telnet)
+static bool s_log_captured = true;
+static const char *s_log_reads[8]; // per read call: new text, NULL = nothing new
+static int s_log_read_calls, s_log_takeover_at; // read call (1-based) during which a newer viewer starts
+bool clu_telnet_reader_start(uint64_t *read_position)
+{
+    *read_position = 0;
+    return s_log_captured;
+}
+size_t clu_telnet_read(uint64_t *read_position, char *destination, size_t capacity)
+{
+    int call = s_log_read_calls++;
+    if (call + 1 == s_log_takeover_at || call > 1000) s_log_viewer++; // > 1000: a test that never ends
+    const char *text = call < 8 ? s_log_reads[call] : NULL;
+    if (!text) return 0;
+    size_t text_length = strlen(text);
+    memcpy(destination, text, text_length);
+    *read_position += text_length;
+    return text_length;
 }
 
 // ---------------------------------------------------------------- fake OTA / system
@@ -262,6 +316,18 @@ static esp_err_t post_cfg(const char *auth, const char *body, size_t content_len
 
 static bool auth_with(const char *hdr) { return post(hdr, "x", 1) == ESP_OK; }
 
+/** GET /log with @p auth; the log reads come from s_log_reads (reset afterwards). */
+static esp_err_t get_log(const char *auth)
+{
+    s_page[0] = s_type[0] = 0;
+    s_chunk_calls = s_chunks_end = s_keepalives = s_log_read_calls = 0;
+    s_async_begins = s_async_completes = s_trigger_closes = s_task_deletes = 0;
+    esp_err_t rc = post_to(s_log_uri.handler, auth, "", 0);
+    memset(s_log_reads, 0, sizeof s_log_reads);
+    s_chunk_fail_at = s_log_takeover_at = 0;
+    return rc;
+}
+
 int main(void)
 {
     // ---- start
@@ -284,11 +350,14 @@ int main(void)
           clu_ota_start(&(clu_ota_cfg_t){.port = 8080, .password = "secret123", .cors_origin = longo}) &&
               !s_origin[0]);
     s_nuris = 0;
-    check("valid password: server on the port, POST /ota + OPTIONS /ota + GET / + POST /cfg + OPTIONS /cfg registered",
+    check("valid password: server on the port, POST /ota + OPTIONS /ota + GET / + POST /cfg + OPTIONS /cfg + "
+          "GET /log + OPTIONS /log registered, a socket to spare for the log stream",
           clu_ota_start(&(clu_ota_cfg_t){.port = 8080, .password = "secret123"}) && s_hc.server_port == 8080 &&
-              s_hc.max_open_sockets == 2 && s_hc.max_uri_handlers == 5 && s_hc.lru_purge_enable &&
+              s_hc.max_open_sockets == 3 && s_hc.max_uri_handlers == 7 && s_hc.lru_purge_enable &&
               s_uri.method == HTTP_POST && !strcmp(s_uri.uri, "/ota") && s_uri.handler == ota_post &&
-              s_nuris == 5 && s_uris[3].method == HTTP_POST && !strcmp(s_uris[3].uri, "/cfg") &&
+              s_nuris == 7 && s_uris[5].method == HTTP_GET && !strcmp(s_uris[5].uri, "/log") &&
+              s_uris[5].handler == log_get && s_uris[6].method == HTTP_OPTIONS && !strcmp(s_uris[6].uri, "/log") &&
+              s_uris[6].handler == ota_options && s_uris[3].method == HTTP_POST && !strcmp(s_uris[3].uri, "/cfg") &&
               s_cfg_uri.handler == cfg_post && s_uris[4].method == HTTP_OPTIONS && !strcmp(s_uris[4].uri, "/cfg") &&
               s_uris[4].handler == ota_options && s_uris[1].method == HTTP_OPTIONS && s_uris[1].handler == ota_options &&
               s_uris[2].method == HTTP_GET && !strcmp(s_uris[2].uri, "/") && s_uris[2].handler == ota_page);
@@ -307,7 +376,7 @@ int main(void)
     s_nuris = 0;
     clu_ota_start(&(clu_ota_cfg_t){.port = 8080, .password = "secret123", .cors_origin = "https://example.github.io"});
     s_hdrs[0] = s_acao[0] = 0;
-    check("OPTIONS with CORS origin: origin, POST, Authorization + Content-Type, private network allowed",
+    check("OPTIONS with CORS origin: origin, GET + POST, Authorization + Content-Type, private network allowed",
           ota_options(&gr) == ESP_OK && !strcmp(s_acao, "https://example.github.io") &&
               !strcmp(s_hdrs, "Access-Control-Allow-Origin;Vary;Access-Control-Allow-Methods;"
                               "Access-Control-Allow-Headers;Access-Control-Allow-Private-Network;"
@@ -402,6 +471,40 @@ int main(void)
           post(GOOD, img, isz) == ESP_OK && s_flash_len == isz && s_recv_calls == (int)(isz / OTA_BUF) &&
               s_restarts == 1);
     free(img);
+
+    // ---- log stream (GET /log); the CORS origin is still set
+    check("GET /log without a password: 401, 2 s penalty, no stream",
+          get_log(NULL) == ESP_FAIL && !strncmp(s_status, "401", 3) && s_delayed == OTA_FAIL_DELAY_MS && !s_async_begins);
+    s_log_captured = false;
+    check("log not captured (CLU_TELNET off): 404, no stream",
+          get_log(GOOD) == ESP_FAIL && !strncmp(s_status, "404", 3) && !s_async_begins);
+    s_log_captured = true;
+    s_async_rc = ESP_ERR_NO_MEM;
+    check("no async request copy: 500", get_log(GOOD) == ESP_FAIL && !strncmp(s_status, "500", 3));
+    s_async_rc = ESP_OK;
+    s_task_create_rc = pdFALSE;
+    check("no stream task: 500 on the copy, copy completed, connection kept by the server",
+          get_log(GOOD) == ESP_OK && !strncmp(s_status, "500", 3) && s_async_completes == 1 && !s_log_read_calls);
+    s_task_create_rc = pdPASS;
+
+    s_log_reads[0] = "boot line\r\n";
+    s_log_reads[1] = "second\r\n";
+    s_chunk_fail_at = 4; // history, line, keep-alive, the next keep-alive fails
+    s_hdrs[0] = s_acao[0] = 0;
+    check("log stream: history and new lines as text/plain chunks, not cached, readable cross-origin; "
+          "a NUL keep-alive after 2 s idle; send failure closes the connection, task ends",
+          get_log(GOOD) == ESP_OK && s_async_begins == 1 && !strcmp(s_page, "boot line\r\nsecond\r\n") &&
+              !strcmp(s_type, "text/plain; charset=utf-8") && strstr(s_hdrs, "Cache-Control;") &&
+              strstr(s_hdrs, "X-Content-Type-Options;") && !strcmp(s_acao, "https://example.github.io") &&
+              s_keepalives == 1 && s_delayed == 2 * LOG_KEEPALIVE_MS && !s_chunks_end && s_trigger_closes == 1 &&
+              s_async_completes == 1 && s_task_deletes == 1);
+
+    s_log_reads[0] = "x";
+    s_log_reads[1] = "y";
+    s_log_takeover_at = 2;
+    check("newer viewer: the older stream sends what it read, ends the response cleanly, connection kept",
+          get_log(GOOD) == ESP_OK && !strcmp(s_page, "xy") && s_chunks_end == 1 && !s_trigger_closes &&
+              s_async_completes == 1 && s_task_deletes == 1);
 
     // ---- settings update (POST /cfg)
     // images are 32 bytes (the fake partition); byte 0 = ota_pass length in the fake NVS

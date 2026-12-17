@@ -4,7 +4,7 @@
  *
  * A vprintf hook copies every log line into a RAM ring buffer (CR LF line ends); a server task
  * streams it to each client from its own read position. Slow clients lose the overwritten part
- * and get a notice.
+ * and get a notice. clu_telnet_read() serves other readers too (the OTA server's GET /log).
  */
 #include "clu_telnet.h"
 
@@ -25,6 +25,7 @@ static const char *TAG = "telnet";
 
 #define LOG_LINE_MAX  256 // one formatted log line (on the caller's stack); longer lines are cut
 #define CHUNK     512
+#define LOST_NOTICE_MAX 48 // "\r\n[... <20 digits> bytes dropped]\r\n" + NUL
 #define POLL_MS   50
 
 /** @brief Connected client. */
@@ -170,38 +171,16 @@ static void client_accept(int listen_socket)
     available_client->fd = client_socket;
     available_client->iac = 0;
     strlcpy(available_client->ip, ip, sizeof available_client->ip);
-
-    // Replay history, starting at a line boundary if the ring has wrapped.
-    taskENTER_CRITICAL(&s_lock);
-    uint64_t head = s_head, read_position = head > s_size ? head - s_size : 0;
-    if (head > s_size) {
-        while (read_position < head && s_buf[read_position % s_size] != '\n') read_position++;
-        if (read_position < head) read_position++;
-    }
-    taskEXIT_CRITICAL(&s_lock);
-    available_client->sent_position = read_position;
+    clu_telnet_reader_start(&available_client->sent_position); // replay the history first
     ESP_LOGI(TAG, "client %s connected", ip);
 }
 
 /** @brief Send everything new in the ring buffer to the client. */
 static void client_flush(client_t *client)
 {
-    static uint8_t buf[CHUNK];
-    for (;;) {
-        uint64_t lost;
-        size_t bytes_copied = ring_get(&client->sent_position, buf, sizeof buf, &lost);
-        if (lost) {
-            char note[48];
-            int notice_length = snprintf(note, sizeof note, "\r\n[... %llu bytes dropped]\r\n",
-                             (unsigned long long)lost);
-            if (!send_all(client->fd, note, notice_length)) {
-                client_close(client, "send failed");
-                return;
-            }
-        }
-        if (!bytes_copied) {
-            return;
-        }
+    static char buf[CHUNK];
+    size_t bytes_copied;
+    while ((bytes_copied = clu_telnet_read(&client->sent_position, buf, sizeof buf)) > 0) {
         if (!send_all(client->fd, buf, bytes_copied)) {
             client_close(client, "send failed");
             return;
@@ -372,4 +351,38 @@ void clu_telnet_start(void)
         return;
     }
     xTaskCreate(server_task, "telnet", 4096, NULL, 2, NULL);
+}
+
+bool clu_telnet_reader_start(uint64_t *read_position)
+{
+    if (!s_buf) {
+        return false;
+    }
+    // the oldest complete line: a wrapped ring starts mid-line
+    taskENTER_CRITICAL(&s_lock);
+    uint64_t head = s_head, start_position = head > s_size ? head - s_size : 0;
+    if (head > s_size) {
+        while (start_position < head && s_buf[start_position % s_size] != '\n') start_position++;
+        if (start_position < head) start_position++;
+    }
+    taskEXIT_CRITICAL(&s_lock);
+    *read_position = start_position;
+    return true;
+}
+
+size_t clu_telnet_read(uint64_t *read_position, char *destination, size_t capacity)
+{
+    if (!s_buf || capacity < CLU_TELNET_READ_MIN) {
+        return 0;
+    }
+    char notice[LOST_NOTICE_MAX];
+    uint64_t lost;
+    size_t bytes_copied = ring_get(read_position, (uint8_t *)destination, capacity - sizeof notice, &lost);
+    if (!lost) {
+        return bytes_copied;
+    }
+    int notice_length = snprintf(notice, sizeof notice, "\r\n[... %llu bytes dropped]\r\n", (unsigned long long)lost);
+    memmove(destination + notice_length, destination, bytes_copied);
+    memcpy(destination, notice, notice_length);
+    return notice_length + bytes_copied;
 }

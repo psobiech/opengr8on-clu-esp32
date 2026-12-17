@@ -134,9 +134,9 @@ $(OUT)/test_tftp: test_tftp.c $(COMP)/clu_tftp/clu_tftp.c $(PROTO)/tftp_proto.c 
 $(OUT)/test_telnet: test_telnet.c $(COMP)/clu_telnet/clu_telnet.c $(STUBS) $(HDRS)
 	$(TCC) $(HOST_CFLAGS) -Istubs -I$(COMP)/clu_telnet/include -o $@ test_telnet.c
 
-# Network updates (clu_ota.c, included by the test) against a fake HTTP server and OTA API.
+# Network updates (clu_ota.c, included by the test) against a fake HTTP server, OTA API and log buffer.
 $(OUT)/test_ota: test_ota.c $(COMP)/clu_ota/clu_ota.c $(STUBS) $(HDRS)
-	$(TCC) $(HOST_CFLAGS) -Istubs -I$(COMP)/clu_ota/include -o $@ test_ota.c
+	$(TCC) $(HOST_CFLAGS) -Istubs -I$(COMP)/clu_ota/include -I$(COMP)/clu_telnet/include -o $@ test_ota.c
 
 # MQTT link (clu_mqtt.c, included by the test) against a fake esp-mqtt client.
 $(OUT)/test_mqttc: test_mqttc.c $(COMP)/clu_mqtt/clu_mqtt.c $(LUALIB) $(STUBS) $(HDRS)

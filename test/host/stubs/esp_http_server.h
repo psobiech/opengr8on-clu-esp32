@@ -8,6 +8,7 @@
 typedef void *httpd_handle_t;
 typedef enum { HTTP_GET = 1, HTTP_POST = 3, HTTP_OPTIONS = 6 } httpd_method_t;
 typedef struct httpd_req {
+    httpd_handle_t handle;
     size_t content_len;
 } httpd_req_t;
 typedef struct {
@@ -37,3 +38,7 @@ esp_err_t httpd_resp_sendstr(httpd_req_t *r, const char *str);
 esp_err_t httpd_resp_send(httpd_req_t *r, const char *buf, ssize_t len);
 esp_err_t httpd_resp_send_chunk(httpd_req_t *r, const char *buf, ssize_t len);
 esp_err_t httpd_resp_set_type(httpd_req_t *r, const char *type);
+esp_err_t httpd_req_async_handler_begin(httpd_req_t *r, httpd_req_t **out);
+esp_err_t httpd_req_async_handler_complete(httpd_req_t *r);
+int httpd_req_to_sockfd(httpd_req_t *r);
+esp_err_t httpd_sess_trigger_close(httpd_handle_t handle, int sockfd);

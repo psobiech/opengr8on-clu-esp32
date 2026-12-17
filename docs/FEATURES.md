@@ -151,6 +151,8 @@ Szczegóły: [Sieć](../README.md#sieć).
 
 - Konsola logów przez telnet (TCP 23, tylko odczyt): historia, kilku klientów, lista dozwolonych
   adresów (IP / CIDR), zamykanie sesji skrótem Ctrl-C / Ctrl-D.
+- Ten sam log przez HTTP (`GET /log` na porcie OTA, hasło OTA): flasher w trybie OTA pokazuje go
+  w przeglądarce (kolory, zapis do pliku, ponowne połączenie po restarcie).
 - Symulowane moduły w `CONFIG.JSON` / `config.txt` do testów w OM (`CLU_DEBUG_EXTRA_MODULES`).
 - `__clu.sys_info()` w Lua: heap, PSRAM, sieć, przyczyna resetu, obciążenie CPU, liczniki TF-Bus i
   UART.

@@ -1,9 +1,10 @@
 /**
  * @file clu_ota.c
- * @brief Password-protected firmware update over HTTP (POST /ota), settings update (POST /cfg)
- * and rollback confirmation.
+ * @brief Password-protected firmware update over HTTP (POST /ota), settings update (POST /cfg),
+ * log stream (GET /log) and rollback confirmation.
  */
 #include "clu_ota.h"
+#include "clu_telnet.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,10 +36,22 @@ static const char *TAG = "clu_ota";
 #define OTA_CONFIRM_UPTIME_US (60 * 1000000LL) // a new image must run this long (network up) to be kept
 #define CFG_PART "cfg" // provisioning partition and its namespace (tools/mknvs.py, clu_state.c)
 #define CFG_PASS_KEY "ota_pass"
+#define LOG_CHUNK 512
+#define LOG_POLL_MS 100
+#define LOG_KEEPALIVE_MS 2000 // idle stream: one NUL byte this often, so both ends notice a dead connection
+#define LOG_TASK_STACK 4096
+
+/** @brief One GET /log response, streamed by log_stream_task. */
+typedef struct {
+    httpd_req_t *request;   // async copy (httpd_req_async_handler_begin)
+    uint64_t read_position; // clu_telnet_read() position
+    uint32_t viewer;        // s_log_viewer when it started
+} log_stream_t;
 
 static char s_pass[OTA_PASS_MAX + 1];
 static esp_timer_handle_t s_confirm_timer; // clu_ota_confirm() armed: marks the image valid when it fires
 static char s_origin[128]; // CORS: the one origin allowed to call POST /ota from a browser, "" = none
+static volatile uint32_t s_log_viewer; // newest GET /log stream: an older one ends
 
 static bool pending_verify(void);
 static void confirm_timer_expired(void *arg);
@@ -48,6 +61,8 @@ static esp_err_t cfg_post(httpd_req_t *req);
 static esp_err_t cfg_sink(void *context, const void *data, size_t data_length);
 static bool cfg_image_valid(void);
 static esp_err_t cfg_flash(const esp_partition_t *cfg_part, const void *image);
+static esp_err_t log_get(httpd_req_t *req);
+static void log_stream_task(void *context);
 
 /** @brief Value of one base64 character, -1 when not in the alphabet. */
 static int b64_val(char character)
@@ -239,14 +254,14 @@ static esp_err_t ota_post(httpd_req_t *req)
 }
 
 /**
- * @brief OPTIONS /ota and /cfg: CORS preflight (Authorization and Content-Type are not "simple"). Also
+ * @brief OPTIONS /ota, /cfg and /log: CORS preflight (Authorization and Content-Type are not "simple"). Also
  * answers Chrome's local / private network access check for pages served over HTTPS.
  */
 static esp_err_t ota_options(httpd_req_t *req)
 {
     cors(req);
     if (s_origin[0]) {
-        httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "POST");
+        httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST");
         httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Authorization, Content-Type");
         httpd_resp_set_hdr(req, "Access-Control-Allow-Private-Network", "true");
         httpd_resp_set_hdr(req, "Access-Control-Max-Age", "600");
@@ -296,8 +311,8 @@ bool clu_ota_start(const clu_ota_cfg_t *cfg)
 
     httpd_config_t server_config = HTTPD_DEFAULT_CONFIG();
     server_config.server_port = cfg->port;
-    server_config.max_open_sockets = 2;
-    server_config.max_uri_handlers = 5;
+    server_config.max_open_sockets = 3; // a GET /log stream holds one (never purged) while updates use the others
+    server_config.max_uri_handlers = 7;
     server_config.lru_purge_enable = true;
     server_config.recv_wait_timeout = 10;
     server_config.stack_size = 6144;
@@ -313,11 +328,13 @@ bool clu_ota_start(const clu_ota_cfg_t *cfg)
         {.uri = "/", .method = HTTP_GET, .handler = ota_page},
         {.uri = "/cfg", .method = HTTP_POST, .handler = cfg_post},
         {.uri = "/cfg", .method = HTTP_OPTIONS, .handler = ota_options},
+        {.uri = "/log", .method = HTTP_GET, .handler = log_get},
+        {.uri = "/log", .method = HTTP_OPTIONS, .handler = ota_options},
     };
     for (size_t i = 0; i < sizeof uris / sizeof uris[0]; i++) {
         httpd_register_uri_handler(srv, &uris[i]);
     }
-    ESP_LOGI(TAG, "network updates on: http://<CLU IP>:%u/ (page), POST /ota, POST /cfg", (unsigned)cfg->port);
+    ESP_LOGI(TAG, "network updates on: http://<CLU IP>:%u/ (page), POST /ota, POST /cfg, GET /log", (unsigned)cfg->port);
     return true;
 }
 
@@ -461,4 +478,79 @@ static bool cfg_image_valid(void)
     esp_err_t err = nvs_get_str(nvs_handle, CFG_PASS_KEY, NULL, &value_size);
     nvs_close(nvs_handle);
     return err == ESP_OK && value_size - 1 >= OTA_PASS_MIN && value_size - 1 <= OTA_PASS_MAX;
+}
+
+/**
+ * @brief GET /log: authenticate, then stream the log (history first) from a task of its own, so the
+ * server stays free for /ota and /cfg. One viewer at a time: a new one ends the previous stream.
+ */
+static esp_err_t log_get(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        ESP_LOGW(TAG, "log refused: wrong or missing password");
+        vTaskDelay(pdMS_TO_TICKS(OTA_FAIL_DELAY_MS));
+        return reply(req, "401 Unauthorized", "wrong or missing password\n");
+    }
+    log_stream_t *stream = malloc(sizeof *stream);
+    if (!stream) {
+        return reply(req, "500 Internal Server Error", "out of memory\n");
+    }
+    if (!clu_telnet_reader_start(&stream->read_position)) {
+        free(stream);
+        return reply(req, "404 Not Found", "log not captured (CLU_TELNET off)\n");
+    }
+    if (httpd_req_async_handler_begin(req, &stream->request) != ESP_OK) {
+        free(stream);
+        return reply(req, "500 Internal Server Error", "out of memory\n");
+    }
+    stream->viewer = ++s_log_viewer;
+    if (xTaskCreate(log_stream_task, "ota_log", LOG_TASK_STACK, stream, 2, NULL) != pdPASS) {
+        reply(stream->request, "500 Internal Server Error", "out of memory\n");
+        httpd_req_async_handler_complete(stream->request);
+        free(stream);
+    }
+    return ESP_OK; // the async copy owns the connection now: it must stay open
+}
+
+/**
+ * @brief Stream the log as a chunked text/plain response until the viewer goes away or a newer
+ * one starts (then the response ends cleanly, so the viewer knows not to reconnect).
+ */
+static void log_stream_task(void *context)
+{
+    log_stream_t *stream = context;
+    httpd_req_t *req = stream->request;
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
+    cors(req);
+    ESP_LOGI(TAG, "log stream opened");
+    char chunk[LOG_CHUNK];
+    bool connected = true;
+    int idle_ms = 0;
+    while (connected && stream->viewer == s_log_viewer) {
+        size_t chunk_length = clu_telnet_read(&stream->read_position, chunk, sizeof chunk);
+        if (chunk_length) {
+            connected = httpd_resp_send_chunk(req, chunk, (ssize_t)chunk_length) == ESP_OK;
+            idle_ms = 0;
+        } else if (idle_ms >= LOG_KEEPALIVE_MS) {
+            connected = httpd_resp_send_chunk(req, "", 1) == ESP_OK; // the NUL byte: the viewer drops it
+            idle_ms = 0;
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(LOG_POLL_MS));
+            idle_ms += LOG_POLL_MS;
+        }
+    }
+    if (connected) {
+        httpd_resp_send_chunk(req, NULL, 0); // a newer viewer took over: end the response
+    }
+    httpd_handle_t server = req->handle;
+    int socket_fd = httpd_req_to_sockfd(req);
+    httpd_req_async_handler_complete(req);
+    if (!connected) {
+        httpd_sess_trigger_close(server, socket_fd); // half-sent response: the connection is unusable
+    }
+    ESP_LOGI(TAG, "log stream %s", connected ? "replaced by a newer one" : "closed");
+    free(stream);
+    vTaskDelete(NULL);
 }

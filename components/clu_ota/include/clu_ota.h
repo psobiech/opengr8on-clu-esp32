@@ -1,6 +1,7 @@
 /**
  * @file clu_ota.h
- * @brief Password-protected firmware update over HTTP (POST /ota), settings update (POST /cfg) and rollback confirmation.
+ * @brief Password-protected firmware update over HTTP (POST /ota), settings update (POST /cfg), log stream
+ * (GET /log) and rollback confirmation.
  *
  * The application image (release asset opengr8on-clu-<board>-<version>-ota.bin = the build's
  * opengr8on_clu_esp32.bin, not the merged full image) is streamed into the
@@ -17,6 +18,13 @@
  * The image must carry an ota_pass of 8..64 bytes (mknvs.py --ota-pass); otherwise the old
  * settings are written back and the request fails, so a wrong image cannot lock updates out.
  * The new password applies after the restart.
+ *
+ * GET /log streams the log (the telnet console's buffer, CONFIG_CLU_TELNET; 404 without it): the
+ * buffered history, then live, as chunked text/plain with CR LF line ends; an idle stream sends one
+ * NUL byte every 2 s. One viewer at a time: a new one ends the older stream (a clean end of the
+ * response). Runs in a task of its own, so updates keep working while the log is open:
+ *
+ *     curl -N -u ota:PASSWORD http://CLU_IP:8080/log
  *
  * GET / serves an upload page (same origin, any browser). With a CORS origin set, a page from that
  * origin (the hosted web flasher) may call POST /ota too, as far as the browser lets an HTTPS page
@@ -39,7 +47,7 @@ typedef struct {
 } clu_ota_cfg_t;
 
 /**
- * @brief Start the HTTP server with POST /ota and POST /cfg (after esp_netif_init()).
+ * @brief Start the HTTP server with POST /ota, POST /cfg and GET /log (after esp_netif_init()).
  *
  * @param cfg Configuration (the password is copied).
  * @return true when OTA updates are on; false without a (valid) password or when the server
